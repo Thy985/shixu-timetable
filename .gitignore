@@ -1,0 +1,23 @@
+# Personal timetable exports and local user data
+/*课程表*.json
+/*导入*.json
+
+# Built Android packages and source archives
+/*.apk
+/*.zip
+
+# Gradle and Android build outputs
+.gradle/
+**/.gradle/
+**/build/
+android/local.properties
+
+# IDE and local environment files
+.idea/
+*.iml
+.env
+.env.*
+
+# Signing keys and local credentials
+*.jks
+*.keystore

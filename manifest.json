@@ -1,0 +1,15 @@
+{
+  "name": "拾序 · 日程与待办",
+  "short_name": "拾序",
+  "description": "管理每日待办与连续七天日程，并与 Agent 一起规划。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f7f7f2",
+  "theme_color": "#f7f7f2",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
