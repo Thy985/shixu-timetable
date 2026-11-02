@@ -254,6 +254,9 @@
   }
   function tryAdd(text) {
     const normalized = text.trim();
+    const startsWithCreateCommand = /^(?:请|麻烦)?(?:帮我)?(?:添加|新增|创建|记下|记住|安排)(?:一个|一项|一条)?(?:任务|日程|待办)?/.test(normalized);
+    const questionLike = /[？?]/.test(normalized) || /(?:有什么|有哪些|有啥|有没有|是否有|是什么|是啥|几项任务|任务是什么|任务是啥|能告诉我|帮我看看|帮我查)/.test(normalized);
+    if (questionLike && !startsWithCreateCommand) return null;
     const command = /^(?:请|麻烦)?(?:帮我)?(?:添加|新增|创建|记下|记住|安排)(?:一个|一项|一条)?(?:任务|日程|待办)?\s*[：:，,]?\s*(.+)$/;
     const leadingWhen = /^(?:请|麻烦)?(?:帮我)?(.+?)(?:帮我)?(?:添加|新增|创建|记下|记住|安排)(?:一个|一项|一条)?(?:任务|日程|待办)?\s*(.+)$/;
     const match = normalized.match(command);
@@ -270,9 +273,20 @@
     const item=window.ShixuAgentBridge.addTask({title,date,time,category,priority});
     return item ? `记下了：「${item.title}」安排在${formatDate(item.date)}${item.time?' '+item.time:''}，已加入清单。` : null;
   }
+  function isAgentIntroduction(text) {
+    return /(?:你是谁|你是什么(?:助手|应用|模型)?|你叫什么名字?|介绍一下你自己|自我介绍|你会什么|你有什么本事|你能做什么|你可以做什么|你能帮我做什么|你可以帮我做什么)/.test(text);
+  }
+  function isDeterministicLocalIntent(text) {
+    if (isAgentIntroduction(text) || /帮助|能做什么|怎么用/.test(text) || /规划|安排建议|怎么安排|给我安排建议|帮我规划/.test(text)) return true;
+    if ((/本周|这周|一周/.test(text) && /日程|安排|任务|完成|计划|有哪些|查看|看看/.test(text)) || (/下周/.test(text) && /日程|安排|任务|计划|有哪些|查看|看看/.test(text))) return true;
+    if ((/明天|后天|大后天/.test(text) && /日程|安排|任务|计划|有什么|有哪些|查看|看看/.test(text)) || (/昨天|昨日/.test(text) && /日程|安排|任务|完成|有哪些|查看|看看/.test(text))) return true;
+    if (/完成情况|完成率|完成进度|进度|做得怎么样/.test(text) || (/今天|今日/.test(text) && /日程|安排|任务|有什么|有哪些|查看|看看/.test(text))) return true;
+    return /画像|记得我|记忆/.test(text);
+  }
   function localReply(text) {
     const tasks=window.ShixuAgentBridge.getTasks();
     const lower=text.toLowerCase();
+    if (isAgentIntroduction(text)) return '我是拾序 Agent，可以帮你查看今天、明天和本周的任务，汇总完成情况，也能新增、完成或恢复、改期和删除本机清单中的任务。任务操作会先匹配清楚，不会猜着修改。';
     if (/规划|安排建议|怎么安排|给我安排建议|帮我规划/.test(text)) return planForToday(window.ShixuAgentBridge.getTasks());
     if (/本周|这周|一周/.test(text) && /日程|安排|任务|完成|计划|有哪些|查看|看看/.test(text)) return summarizeWeek(tasks,monday(today()));
     if (/下周/.test(text) && /日程|安排|任务|计划|有哪些|查看|看看/.test(text)) return summarizeWeek(tasks,addDays(monday(today()),7));
@@ -412,9 +426,10 @@
     if (actionResult === null) actionResult=tryReschedule(text,tasks);
     const handledTaskAction=actionResult !== null;
     if (!handledTaskAction) actionResult=localReply(text);
+    const deterministicLocalIntent=!handledTaskAction && isDeterministicLocalIntent(text);
     let reply=actionResult;
-    if (settings.provider==='minicpm' && !handledTaskAction) {
-      try { reply=await localModelReply(text,actionResult); }
+    if (settings.provider==='minicpm' && !handledTaskAction && !deterministicLocalIntent) {
+      try { reply=await localModelReply(text,null); }
       catch (error) { reply=`${actionResult}\n\n（本机模型暂不可用：${error.message || '请检查模型下载和设备内存'}。这条消息及清单数据没有发送到网络。）`; }
     } else if (settings.provider==='custom' && !handledTaskAction) {
       try { reply=await modelReply(text,actionResult); }
@@ -426,7 +441,7 @@
     const connected=settings.provider==='custom'&&settings.model&&settings.apiKey;
     const onDeviceModel=settings.provider==='minicpm';
     $('#agent-model-status').textContent=onDeviceModel?'MiniCPM5-1B · 本机运行':connected?`已选模型 · ${settings.model}`:'本地助理 · 数据仅保存在此设备';
-    $('#chat-privacy').textContent=onDeviceModel?'普通对话由本机 MiniCPM5-1B 处理，不会发送到模型服务；新增、完成/恢复、改期和删除仍由本机规则执行。首次下载模型时会连接 Hugging Face。':connected?'外部模型用于一般对话；明确的新增、完成/恢复、改期和删除由本机工具执行，不会发送给模型。':'离线模式：对话和任务都只保存在本机。';
+    $('#chat-privacy').textContent=onDeviceModel?'开放式对话由本机 MiniCPM5-1B 处理，不会发送到模型服务；任务查询和 Agent 自我介绍由本机规则直接回答，新增、完成/恢复、改期和删除也仍由本机规则执行。首次下载模型时会连接 Hugging Face。':connected?'外部模型用于一般对话；明确的新增、完成/恢复、改期和删除由本机工具执行，不会发送给模型。':'离线模式：对话和任务都只保存在本机。';
     renderMessages();
   }
   function evaluation() {

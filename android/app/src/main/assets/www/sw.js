@@ -1,5 +1,5 @@
-const CACHE = 'shixu-pwa-v15';
-const CORE = ['./', './index.html', './styles.css', './schedule.css', './agent.css?v=1.6.1-r1', './app.js?v=1.6.1-r1', './agent.js?v=1.6.1-r1', './manifest.json', './icon.svg'];
+const CACHE = 'shixu-pwa-v16';
+const CORE = ['./', './index.html', './styles.css', './schedule.css', './agent.css?v=1.6.1-r1', './app.js?v=1.6.1-r1', './agent.js?v=1.6.3-r1', './manifest.json', './icon.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(CORE)).then(() => self.skipWaiting()));
 });
