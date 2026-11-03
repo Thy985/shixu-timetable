@@ -19,6 +19,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const agentSource = fs.readFileSync(path.join(__dirname, '..', 'agent.js'), 'utf8');
+const recordsSource = fs.readFileSync(path.join(__dirname, '..', 'records.js'), 'utf8');
 
 const TODAY = '2026-11-02';      // 周一
 const TOMORROW = '2026-11-03';
@@ -130,13 +131,14 @@ function createFakeBridge({ initialTasks = [], today = TODAY, failOnWrite = null
   };
 }
 
-function createHarness({ tasks, provider = 'local', memory = '', fetchImpl, failOnWrite, now, localModelImpl } = {}) {
+function createHarness({ tasks, provider = 'local', memory = '', fetchImpl, failOnWrite, now, localModelImpl, initialRecords, failRecordWrite = false } = {}) {
   const bridge = createFakeBridge({ initialTasks: tasks ?? defaultTasks(), failOnWrite });
   const localModelCalls = [];
   const fetchCalls = [];
   const storage = new Map([
     ['shixu.agent.settings.v1', JSON.stringify({ provider, endpoint: 'https://models.example/v1', model: 'test-model', apiKey: 'test-key' })],
-    ...(memory ? [['shixu.agent.memory.v1', memory]] : [])
+    ...(memory ? [['shixu.agent.memory.v1', memory]] : []),
+    ...(initialRecords ? [['shixu.records.v1', JSON.stringify(initialRecords)]] : [])
   ]);
   const elements = new Map();
   class FakeElement {
@@ -184,7 +186,11 @@ function createHarness({ tasks, provider = 'local', memory = '', fetchImpl, fail
   };
   const localStorage = {
     getItem: key => storage.has(key) ? storage.get(key) : null,
-    setItem: (key, value) => storage.set(key, String(value)),
+    setItem: (key, value) => {
+      // 记录写入失败的模拟：agent 直接写 shixu.records.v1，抛配额错误后应如实回报。
+      if (failRecordWrite && key === 'shixu.records.v1') throw new FakeQuotaExceededError('模拟记录存储空间不足');
+      storage.set(key, String(value));
+    },
     removeItem: key => storage.delete(key)
   };
   const context = {
@@ -198,6 +204,7 @@ function createHarness({ tasks, provider = 'local', memory = '', fetchImpl, fail
       };
     }
   };
+  vm.runInNewContext(recordsSource, context, { filename: 'records.js' });
   vm.runInNewContext(agentSource, context, { filename: 'agent.js' });
 
   return {
@@ -205,6 +212,7 @@ function createHarness({ tasks, provider = 'local', memory = '', fetchImpl, fail
     toasts: bridge.toasts,
     persistFailures: bridge.persistFailures,
     get tasks() { return bridge.all(); },
+    records: () => JSON.parse(storage.get('shixu.records.v1') || '[]'),
     fetchCalls,
     localModelCalls,
     storage,
@@ -300,6 +308,55 @@ test('【绿】空清单新增第一条成功', async () => {
   assert.equal(app.opsOf('add').length, 1);
   assert.equal(app.tasks.length, 1);
   assert.match(reply.text, /记下了/);
+});
+
+// ---------------------------------------------------------------------------
+// A2. Agent 记录路由（陈述/想法 → 记录；有时点/行动 → 任务）
+// ---------------------------------------------------------------------------
+
+test('【绿】「记个灵感：复盘成本太高」写入记录，不建任务', async () => {
+  const app = createHarness({ now: () => new Date('2026-11-02T18:20:00') });
+  const reply = await app.send('记个灵感：复盘成本太高');
+  assert.equal(app.ops.length, 0, '不调用任务桥接');
+  const list = app.records();
+  assert.equal(list.length, 1);
+  assert.equal(list[0].content, '灵感：复盘成本太高');
+  assert.equal(list[0].source, 'agent', 'Agent 写入的记录标记来源');
+  assert.match(reply.text, /已记在记录里，时间 18:20/);
+  assert.match(reply.text, /需要变成任务就告诉我/);
+  assert.ok(reply.text.includes(list[0].id) || reply.text.includes('复盘成本太高'), '回复含记录 id 或简短原文');
+});
+
+test('【绿】「记一下今天想到的事」属于想法，写入记录', async () => {
+  const app = createHarness();
+  const reply = await app.send('记一下今天想到的事');
+  assert.equal(app.ops.length, 0);
+  const list = app.records();
+  assert.equal(list.length, 1);
+  assert.equal(list[0].content, '今天想到的事');
+  assert.equal(list[0].source, 'agent');
+  assert.match(reply.text, /已记在记录里/);
+});
+
+test('【绿】「记下明天下午3点开会」仍建任务（记录路由回归）', async () => {
+  const app = createHarness();
+  const reply = await app.send('记下明天下午3点开会');
+  assert.equal(app.records().length, 0, '有时点不写记录');
+  const added = app.opsOf('add');
+  assert.equal(added.length, 1);
+  assert.equal(added[0].task.title, '开会');
+  assert.equal(added[0].task.date, TOMORROW);
+  assert.equal(added[0].task.time, '15:00');
+  assert.match(reply.text, /已加入清单/);
+});
+
+test('【绿】记录写入失败：如实回报“没有保存上”，不谎报已记下', async () => {
+  const app = createHarness({ failRecordWrite: true });
+  const reply = await app.send('随手记：今天风有点大');
+  assert.equal(app.records().length, 0, '存储未写入');
+  assert.equal(app.ops.length, 0, '不应退化成建任务');
+  assert.match(reply.text, /没有保存上/);
+  assert.doesNotMatch(reply.text, /已记在记录里/);
 });
 
 test('【绿】now() 注入缝生效：消息时间戳用注入时间，日期基准仍由 bridge.getToday 提供', async () => {
@@ -620,15 +677,37 @@ test('【绿】批量删除确认超过 5 分钟过期：确认失效，不误�
   assert.match(reply.text, /没有待确认的删除/, '按无待确认上下文处理');
 });
 
-test('【红】“全部完成”：期望所有未完成任务被逐个 toggle 完成，现状报“没找到”', async () => {
+test('【绿】“全部完成”：两段式确认——默认只处理今天（含逾期），确认后才逐条 toggle', async () => {
   const app = createHarness();
-  const reply = await app.send('全部完成');
+  const ask = await app.send('全部完成');
+  // 第一轮：只列清单与总数，不执行 toggle
+  assert.equal(app.opsOf('toggle').length, 0, '第一轮不应执行 toggle');
+  assert.match(ask.text, /共 \d+ 项/, '第一轮给出总数');
+  assert.match(ask.text, /确认完成/, '提示回复“确认完成”执行');
+  assert.match(ask.text, /写作业/, '列出今天未完成项');
+  assert.match(ask.text, /团队会议/, '列出今天未完成项');
+  assert.doesNotMatch(ask.text, /客户会议/, '明天的任务不在“今天（含逾期）”范围');
+  assert.doesNotMatch(ask.text, /没有在清单里找到「全部」/, '不应把“全部”当任务名去查找');
+  // 第二轮：确认后只完成今天（含逾期）的未完成项
+  const reply = await app.send('确认完成');
   const toggles = app.opsOf('toggle');
-  assert.equal(toggles.length, 3, '期望 toggle 写作业/团队会议/客户会议 三项；实际未执行');
-  assert.deepEqual(toggles.map(op => op.id).sort(), ['t-homework', 't-meet-a', 't-meet-b']);
-  assert.ok(app.tasks.every(task => task.done), '期望全部任务变为已完成');
-  assert.match(reply.text, /完成/, '期望回复确认完成情况');
-  assert.doesNotMatch(reply.text, /没有在清单里找到「全部」/, '不应把“全部”当任务名去查找');
+  assert.equal(toggles.length, 2, '确认后只完成今天的两项未完成任务');
+  assert.deepEqual(toggles.map(op => op.id).sort(), ['t-homework', 't-meet-a']);
+  assert.ok(app.task('t-homework').done && app.task('t-meet-a').done, '今天的两项应已完成');
+  assert.equal(app.task('t-meet-b').done, false, '明天的任务保持未完成');
+  assert.match(reply.text, /完成/, '回复确认完成情况');
+  assert.match(reply.text, /写作业/, '逐条回显标题');
+});
+
+test('【绿】“本周全部完成”：明确说本周才扩到本周范围', async () => {
+  const app = createHarness();
+  const ask = await app.send('本周全部完成');
+  assert.equal(app.opsOf('toggle').length, 0, '第一轮不应执行 toggle');
+  assert.match(ask.text, /共 3 项/, '本周范围含明天任务，共 3 项');
+  assert.match(ask.text, /本周/, '话术标明范围是本周');
+  await app.send('确认完成');
+  assert.deepEqual(app.opsOf('toggle').map(op => op.id).sort(), ['t-homework', 't-meet-a', 't-meet-b']);
+  assert.ok(app.tasks.every(task => task.done), '本周未完成任务全部完成');
 });
 
 // ---------------------------------------------------------------------------

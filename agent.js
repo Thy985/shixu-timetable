@@ -7,6 +7,7 @@
   const CHAT_KEY = 'shixu.agent.chat.v1';
   const SETTINGS_KEY = 'shixu.agent.settings.v1';
   const MEMORY_KEY = 'shixu.agent.memory.v1';
+  const RECORDS_KEY = 'shixu.records.v1';
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const safe = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -323,21 +324,45 @@
     if (updated === false) return '这次没有保存上（可能是设备存储空间不足），改期没有生效，请清理存储后重试。';
     return `已将「${updated.title}」调整到${formatDate(updated.date)}${updated.time?' '+updated.time:''}。`;
   }
-  // 批量完成：「全部完成」「都完成」「全部标记完成」——对当前所有未完成任务逐个 toggle，免确认但逐条回报。
+  // 批量完成（两段式）：「全部完成」「都完成」「全部标记完成」——默认范围今天（含逾期），
+  // 仅明确说「本周/这周」才扩到本周；先列清单与总数并登记待确认上下文，不执行，下一轮只认「确认完成/确认/取消」。
   function tryBatchComplete(text, tasks) {
     const value=text.trim().replace(/[。！!？?]+$/,'');
-    if (!/^(?:请|麻烦)?(?:帮我)?(?:把)?(?:全部|所有|所有的|都|剩下的)(?:任务|待办|事项|日程)?(?:都)?(?:标记完成|设为已完成|完成|做完|勾选)$/.test(value)) return null;
-    const targets=tasks.filter(task=>!task.done);
-    if (!targets.length) return '当前没有未完成的任务，不需要批量完成。';
-    const done=[],failed=[];
-    for (const task of targets) {
-      if (bridge.toggleTask(task.id)===false) failed.push(task.title);
+    if (!/^(?:请|麻烦)?(?:帮我)?(?:本周|这周|这星期|本星期)?(?:的)?(?:把)?(?:全部|所有|所有的|都|剩下的)(?:任务|待办|事项|日程)?(?:都)?(?:标记完成|设为已完成|完成|做完|勾选)$/.test(value)) return null;
+    const thisWeek=/本周|这周|这星期|本星期/.test(value);
+    const weekStart=monday(today()), weekEnd=addDays(weekStart,6);
+    const inScope=task=>thisWeek ? (task.date>=weekStart && task.date<=weekEnd) : task.date<=today();
+    const targets=tasks.filter(task=>!task.done&&inScope(task));
+    if (!targets.length) return thisWeek ? '本周没有未完成的任务，不需要批量完成。' : '今天（含逾期）没有未完成的任务，不需要批量完成。';
+    pendingConfirm={
+      action:'batch-complete',
+      ids:targets.map(task=>task.id),
+      snapshot:targets.map(task=>({id:task.id,title:task.title,date:task.date,time:task.time,category:task.category,priority:task.priority,done:task.done})),
+      expiresAt:now().getTime()+5*60*1000
+    };
+    const lines=targets.map((task,i)=>`${i+1}.「${task.title}」（${formatDate(task.date)}）`).join('\n');
+    return `共 ${targets.length} 项（${thisWeek?'本周':'今天，含逾期'}），回复“确认完成”执行；回复其他内容则取消。\n${lines}`;
+  }
+  // 确认批量完成：按快照逐条复查仍存在且仍未完成再 toggle；部分失败沿用“没有保存上”如实回报。
+  function executeBatchComplete(ctx) {
+    const current=bridge.getTasks();
+    const done=[],gone=[],already=[],failed=[];
+    for (const item of ctx.snapshot) {
+      const task=current.find(entry=>entry.id===item.id);
+      if (!task) { gone.push(item.title); continue; }
+      if (task.done) { already.push(task.title); continue; }
+      if (bridge.toggleTask(item.id)===false) failed.push(task.title);
       else done.push(task);
     }
-    if (!done.length) return '这批完成没有保存上（可能是设备存储空间不足），一项都没有更新，请清理存储后重试。';
     const lines=done.map((task,i)=>`${i+1}.「${task.title}」（${formatDate(task.date)}）`).join('\n');
-    if (failed.length) return `有 ${failed.length} 项没有保存上（可能是设备存储空间不足）：${failed.map(title=>`「${title}」`).join('、')}；其余 ${done.length} 项已标记完成：\n${lines}\n请清理存储后重试。`;
-    return `已全部标记完成，共 ${done.length} 项：\n${lines}`;
+    const notes=[];
+    if (gone.length) notes.push(`${gone.length} 项已不在清单：${gone.map(title=>`「${title}」`).join('、')}`);
+    if (already.length) notes.push(`${already.length} 项已经是完成状态：${already.map(title=>`「${title}」`).join('、')}`);
+    if (failed.length) notes.push(`${failed.length} 项没有保存上（可能是设备存储空间不足）：${failed.map(title=>`「${title}」`).join('、')}，请清理存储后重试`);
+    if (!done.length) return `没有标记完成的任务${notes.length?`：${notes.join('；')}。`:'。'}`;
+    let reply=`已标记完成 ${done.length} 项：\n${lines}`;
+    if (notes.length) reply+=`\n${notes.join('；')}。`;
+    return reply;
   }
   // 批量删除（两段式）：「把这几个都删了」「全部都删了」——先列清单与总数并登记待确认上下文（复用
   // pendingConfirm，5 分钟过期，新指令清空），不执行删除；下一轮只认「确认删除/确认/取消」。
@@ -377,6 +402,34 @@
     let reply=`已删除 ${removed.length} 项：\n${lines}`;
     if (notes.length) reply+=`\n${notes.join('；')}。`;
     return reply;
+  }
+  // 记录路由：陈述/想法类内容写进记录（source:'agent'），有时点或有行动词时仍按任务处理。
+  // 只认下面这些意图词；「记下」不在其中，所以“记下明天下午3点开会”仍走建任务（回归）。
+  const RECORD_INTENT = /(?:记个|记一下|记录一下|记一笔|记一条|随手记)/;
+  // 明确日期/时间词。「今天/昨天」不单列：像“记一下今天想到的事”说的是想法发生的时间，不是安排；
+  // 若带具体时点（下午3点）仍会被这里拦下，交回任务路由。
+  const RECORD_SCHEDULE = /明天|后天|大后天|(?:下下|下)?(?:周|星期)[一二三四五六日天]|\d{1,2}(?:天|日)后|20\d{2}[年/.\-]\d{1,2}[月/.\-]\d{1,2}|(?:\d{1,2}月)?\d{1,2}[日号]|上午|早上|中午|下午|晚上|凌晨|点\s*半|点钟|[:：]\d{2}/;
+  // 行动词：带提醒/要做/截止等含义时仍建任务。
+  const RECORD_ACTION = /提醒|要做|需要做|得做|待办|完成|做完|截止|ddl|deadline|任务|日程|安排|开会|会议|面试|预约|看医生|复诊|交作业|交报告/;
+  function tryRecord(text) {
+    if (!RECORD_INTENT.test(text)) return null;
+    const value = text.trim().replace(/[。！!？?]+$/, '');
+    const match = value.match(/^(?:请|麻烦)?(?:帮我)?(?:记录一下|记一下|随手记(?:一下)?|记一笔|记一条|记个)\s*[：:，,]?\s*(.+)$/);
+    if (!match) return null;
+    const content = match[1].trim();
+    if (!content || content.length < 2) return null;
+    // 判断顺序：先明确日期/时间，再行动词；命中任一都交回任务路由（tryAdd），行为保持不变。
+    if (RECORD_SCHEDULE.test(content) || RECORD_ACTION.test(content)) return null;
+    const Records = window.ShixuRecords;
+    if (!Records) return null;
+    const entry = Records.createRecord(content, {source:'agent', now: now().getTime()});
+    if (!entry) return null;
+    const stored = readJSON(RECORDS_KEY, []);
+    const list = Array.isArray(stored) ? stored : [];
+    try { localStorage.setItem(RECORDS_KEY, JSON.stringify([entry, ...list])); }
+    catch (_) { return '这次没有保存上（可能是设备存储空间不足），记录没有写入，请清理存储后重试。'; }
+    const preview = entry.content.length > 24 ? `${entry.content.slice(0, 24)}…` : entry.content;
+    return `已记在记录里，时间 ${nowTime()}：「${preview}」。需要变成任务就告诉我。`;
   }
   function tryAdd(text) {
     const normalized = text.trim();
@@ -552,21 +605,29 @@
     // 两者均仅在待确认上下文有效时生效；其余输入一律先清空上下文，拦截类输入不写入模型历史。
     const confirmCtx=pendingConfirm;
     const confirmValid=!!confirmCtx && confirmCtx.expiresAt>now().getTime();
-    const confirmMatch=text.trim().match(/^(确认删除|确认|取消)$/);
-    const batchPending=confirmValid && confirmCtx.action==='batch-delete';
+    const confirmMatch=text.trim().match(/^(确认删除|确认完成|确认|取消)$/);
+    const batchAction=confirmValid ? confirmCtx.action : '';
     const seqMatch=text.trim().match(/^第?([一二三四五六七八九十\d]+)[个条]?$/);
-    const seqPending=!!seqMatch && confirmValid && confirmCtx.action!=='batch-delete';
+    const seqPending=!!seqMatch && confirmValid && confirmCtx.action!=='batch-delete' && confirmCtx.action!=='batch-complete';
     const intercepted=!!confirmMatch || seqPending;
     if (!intercepted) pendingConfirm=null;
     appendMessage('user',text,intercepted ? 'sequence' : undefined); showTyping(true);
     try {
       if (confirmMatch) {
         let answer;
-        if (batchPending) {
-          answer=confirmMatch[1]==='取消' ? '已取消，没有删除任何任务。' : executeBatchDelete(confirmCtx);
+        const word=confirmMatch[1];
+        if (word==='取消') {
+          const hadBatch=batchAction==='batch-delete'||batchAction==='batch-complete';
+          answer=batchAction==='batch-complete' ? '已取消，没有完成任何任务。' : hadBatch ? '已取消，没有删除任何任务。' : '没有待确认的操作。';
           pendingConfirm=null;
+        } else if (batchAction==='batch-delete') {
+          if (word==='确认完成') answer='当前待确认的是批量删除，请回复“确认删除”或“取消”。';
+          else { answer=executeBatchDelete(confirmCtx); pendingConfirm=null; }
+        } else if (batchAction==='batch-complete') {
+          if (word==='确认删除') answer='当前待确认的是批量完成，请回复“确认完成”或“取消”。';
+          else { answer=executeBatchComplete(confirmCtx); pendingConfirm=null; }
         } else {
-          answer='没有待确认的删除，请重新说一次要删哪些。';
+          answer=word==='确认完成' ? '没有待确认的完成，请重新说一次要完成哪些。' : word==='确认删除' ? '没有待确认的删除，请重新说一次要删哪些。' : '没有待确认的操作，请先说要删除或完成哪些任务。';
         }
         showTyping(false); appendMessage('assistant',answer);
         return;
@@ -588,6 +649,8 @@
       if (batchDelete !== null) { showTyping(false); appendMessage('assistant',batchDelete); return; }
       const batchComplete=tryBatchComplete(text,tasks);
       if (batchComplete !== null) { showTyping(false); appendMessage('assistant',batchComplete); return; }
+      const recordReply=tryRecord(text);
+      if (recordReply !== null) { showTyping(false); appendMessage('assistant',recordReply); return; }
       let actionResult=tryAdd(text);
       if (actionResult === null) actionResult=tryDelete(text,tasks);
       if (actionResult === null) actionResult=tryComplete(text,tasks,true);

@@ -23,7 +23,7 @@
       <nav class="primary-nav desktop-nav" aria-label="主导航">
         <button class="nav-item active" data-view="today"><span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3.5v3M16 3.5v3M3.5 10h17M8 14h3"/></svg></span><span>今天</span><span class="nav-count" id="today-count">0</span></button>
         <button class="nav-item" data-view="schedule"><span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3.5v3M16 3.5v3M3.5 10h17M8 14h2M14 14h2M8 17h2"/></svg></span><span>日程</span><span class="nav-count" id="schedule-count">0</span></button>
-        <button class="nav-item" data-view="list"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 .8.8L6 5M3.5 12l.8.8L6 11M3.5 18l.8.8L6 17"/></svg></span><span>清单</span><span class="nav-count" id="list-count">0</span></button>
+        <button class="nav-item" data-view="records"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M5.5 4.5h10.5a3 3 0 0 1 3 3v12H8.5a3 3 0 0 1-3-3V4.5Z"/><path d="M8 9h7M8 13h7M8 17h4"/></svg></span><span>记录</span><span class="nav-count" id="records-count">0</span></button>
       </nav>
       <div class="top-actions">
         <button class="icon-button" id="search-toggle" aria-label="搜索任务" title="搜索任务"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg></button>
@@ -42,6 +42,7 @@
         <section class="task-column" aria-labelledby="page-title">
           <div class="welcome-line"><span class="eyebrow" id="date-label">今天 · 星期六</span></div>
           <div class="heading-row"><div><h1 id="page-title">今天</h1><p class="page-subtitle" id="page-subtitle">把注意力留给眼前这一件事。</p></div><button class="add-button" id="add-task"><span class="plus">＋</span><span id="add-button-label">新建任务</span></button></div>
+          <button type="button" class="records-back" id="records-back" hidden>‹ 返回记录</button>
 
           <section class="week-planner" id="week-planner" hidden aria-label="连续七天日程">
             <div class="week-planner-top"><div><span class="planner-kicker">连续七天 · 按天查看</span><h2 id="week-range">本周</h2></div><div class="week-controls"><button type="button" id="week-prev" aria-label="上一周">‹</button><button type="button" id="week-today">本周</button><button type="button" id="week-next" aria-label="下一周">›</button></div></div>
@@ -50,7 +51,7 @@
           </section>
 
           <section class="progress-card" aria-label="任务完成进度">
-            <div class="progress-copy"><div class="progress-label"><span class="progress-icon"><svg viewBox="0 0 24 24"><path d="M5 12.5 9.5 17 19 7.5"/></svg></span><span id="progress-title">今日进度</span></div><div class="progress-numbers"><strong id="progress-fraction">0 / 0</strong><span id="progress-caption">添加一件小事，开始今天</span></div></div>
+            <div class="progress-copy"><div class="progress-label"><span class="progress-icon"><svg viewBox="0 0 24 24"><path d="M5 12.5 9.5 17 19 7.5"/></svg></span><span id="progress-title">今日进度</span></div><div class="progress-numbers"><strong id="progress-fraction">0 / 0</strong><span id="progress-caption">添加一件小事，开始今天</span></div><div class="progress-overdue" id="progress-overdue" hidden></div></div>
             <strong class="progress-percent" id="progress-percent">0%</strong>
             <div class="progress-track"><span id="progress-bar"></span></div>
           </section>
@@ -64,6 +65,27 @@
           <div id="task-list" class="task-list" aria-live="polite"></div>
         </section>
       </div>
+      <section class="records-page" id="records-page" hidden aria-label="记录">
+        <div class="records-head">
+          <div class="welcome-line"><span class="eyebrow" id="records-date-label">记录</span></div>
+          <h1 class="records-title">记录</h1>
+          <p class="page-subtitle">随手记下，之后再整理。</p>
+          <button type="button" class="records-all-entry" id="records-all-tasks"><span>全部任务 · <strong id="records-task-count">0</strong> 项</span><span aria-hidden="true">›</span></button>
+        </div>
+        <form class="record-composer" id="record-form">
+          <textarea id="record-input" rows="3" maxlength="2000" placeholder="记一笔：一句话、一个想法，或刚发生的事…" aria-label="记一笔"></textarea>
+          <div class="record-composer-foot"><span id="record-hint">最多 2000 字 · 保存后自动带上时间</span><button type="submit" id="record-save">保存</button></div>
+        </form>
+        <div class="records-toolbar">
+          <input id="record-search" type="search" placeholder="搜索记录内容" aria-label="搜索记录内容">
+          <div class="record-day-switch" id="record-day-switch" role="group" aria-label="按日期筛选记录">
+            <button type="button" class="chip active" data-record-day="all">全部</button>
+            <button type="button" class="chip" data-record-day="today">今天</button>
+            <button type="button" class="chip" data-record-day="yesterday">昨天</button>
+          </div>
+        </div>
+        <div id="record-list" class="record-list" aria-live="polite"></div>
+      </section>
       <section class="agent-page" id="agent-page" hidden aria-label="Agent 助手">
         <div class="chat-panel">
           <div class="chat-topline"><span id="agent-model-status">本地助理 · 数据仅保存在此设备</span><button type="button" id="agent-clear-chat" class="chat-clear">清空对话</button></div>
@@ -81,7 +103,7 @@
   <nav class="mobile-nav" aria-label="底部导航">
     <button class="mobile-nav-item active" data-view="today"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3.5v3M16 3.5v3M3.5 10h17M8 14h3"/></svg><span>今天</span></button>
     <button class="mobile-nav-item" data-view="schedule"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3.5v3M16 3.5v3M3.5 10h17M8 14h2M14 14h2M8 17h2"/></svg><span>日程</span></button>
-    <button class="mobile-nav-item" data-view="list"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 .8.8L6 5M3.5 12l.8.8L6 11M3.5 18l.8.8L6 17"/></svg><span>清单</span></button>
+    <button class="mobile-nav-item" data-view="records"><svg viewBox="0 0 24 24"><path d="M5.5 4.5h10.5a3 3 0 0 1 3 3v12H8.5a3 3 0 0 1-3-3V4.5Z"/><path d="M8 9h7M8 13h7M8 17h4"/></svg><span>记录</span></button>
     <button class="mobile-add" id="mobile-add" aria-label="新建任务">＋</button>
   </nav>
 
@@ -105,6 +127,7 @@
       <div class="settings-content" id="settings-content"></div>
     </section>
   </div>
+  <script src="records.js?v=1" defer></script>
   <script src="app.js?v=1.6.1-r1" defer></script>
   <script src="agent.js?v=1.6.3-r1" defer></script>
 </body>

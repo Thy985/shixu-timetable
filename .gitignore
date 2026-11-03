@@ -21,3 +21,7 @@ android/local.properties
 # Signing keys and local credentials
 *.jks
 *.keystore
+
+# Local screenshots and shared HTML packages
+.screenshots/
+.trae-html-share-packages/
