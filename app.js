@@ -54,8 +54,8 @@
 
   function saveTasks(next = tasks) {
     tasks = next;
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks)); }
-    catch (_) { showToast('设备存储空间不足，清单暂未保存'); }
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks)); return true; }
+    catch (_) { showToast('设备存储空间不足，清单暂未保存'); return false; }
   }
   function showToast(message) {
     toastNode.textContent = message;
@@ -267,9 +267,11 @@
   }
   function toggleTask(id) {
     tasks = tasks.map(t => t.id === id ? {...t, done:!t.done, completedAt:!t.done ? Date.now() : null} : t);
-    saveTasks(); render();
+    const saved = saveTasks(); render();
+    if (!saved) return false;
     const task = tasks.find(t => t.id === id);
     showToast(task?.done ? '完成一件，真不错' : '已移回待办');
+    return true;
   }
   function deleteTask(id) {
     const task = tasks.find(t => t.id === id);
@@ -382,7 +384,9 @@
         done: false, createdAt: Date.now()
       };
       if (!item.title) return false;
-      tasks = [item, ...tasks]; saveTasks(); render(); showToast('已由 Agent 加入清单'); return item;
+      tasks = [item, ...tasks];
+      if (!saveTasks()) return false;
+      render(); showToast('已由 Agent 加入清单'); return item;
     },
     updateTask(id, updates) {
       const existing = tasks.find(task => task.id === id);
@@ -395,13 +399,15 @@
         ...(typeof updates.note === 'string' ? {note: updates.note.trim().slice(0, 300)} : {})
       };
       tasks = tasks.map(task => task.id === id ? next : task);
-      saveTasks(); render(); showToast('已由 Agent 更新任务'); return next;
+      if (!saveTasks()) return false;
+      render(); showToast('已由 Agent 更新任务'); return next;
     },
     deleteTask(id) {
       const existing = tasks.find(task => task.id === id);
       if (!existing) return false;
       tasks = tasks.filter(task => task.id !== id);
-      saveTasks(); render(); showToast('已由 Agent 删除任务'); return {...existing};
+      if (!saveTasks()) return false;
+      render(); showToast('已由 Agent 删除任务'); return {...existing};
     },
     toggleTask: id => toggleTask(id),
     showToast: message => showToast(message)

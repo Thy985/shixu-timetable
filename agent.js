@@ -1,5 +1,9 @@
 (() => {
   'use strict';
+  // 可注入缝：测试通过伪 window.ShixuAgentBridge 注入 fake；浏览器下仍是原 bridge，行为不变。
+  const bridge = window.ShixuAgentBridge;
+  // 可注入缝：时间入口，默认等于 new Date()；测试可设 window.__shixuNow 覆盖。
+  const now = () => (typeof window.__shixuNow === 'function' ? window.__shixuNow() : new Date());
   const CHAT_KEY = 'shixu.agent.chat.v1';
   const SETTINGS_KEY = 'shixu.agent.settings.v1';
   const MEMORY_KEY = 'shixu.agent.memory.v1';
@@ -8,7 +12,7 @@
   const safe = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const pad = n => String(n).padStart(2, '0');
   const toISO = date => `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}`;
-  const today = () => window.ShixuAgentBridge.getToday();
+  const today = () => bridge.getToday();
   const addDays = (iso, amount) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate()+amount); return toISO(d); };
   const monday = iso => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate()-((d.getDay()+6)%7)); return toISO(d); };
   const formatDate = iso => { if (iso === today()) return '今天'; if (iso === addDays(today(),1)) return '明天'; if (iso === addDays(today(),-1)) return '昨天'; const d = new Date(`${iso}T12:00:00`); return `${d.getMonth()+1}月${d.getDate()}日`; };
@@ -18,6 +22,10 @@
   let messages = readJSON(CHAT_KEY, []);
   if (!Array.isArray(messages)) messages = [];
   let busy = false;
+  // 多义追问后的待确认上下文：候选任务 id（按展示顺序）+ 原操作类型，5 分钟有效；序号选择或新指令后清空。
+  let pendingConfirm = null;
+  let clearChatArmed = false;
+  let clearChatTimer = null;
   const pendingNativeRequests = new Map();
   const pendingLocalRequests = new Map();
   let localModelStatus = {supported:false,downloaded:false,downloading:false,progress:0,sizeBytes:792619648};
@@ -43,7 +51,7 @@
     if (event==='download-failed'||event==='download-cancelled'||event==='model-deleted'||event==='delete-failed') localModelStatus.downloading=false;
     if (event==='model-deleted') { localModelStatus.downloaded=false; localModelStatus.progress=0; }
     updateLocalModelPanel();
-    if (data.message && ['download-complete','download-failed','download-cancelled','model-deleted','delete-failed'].includes(event)) window.ShixuAgentBridge.showToast(data.message);
+    if (data.message && ['download-complete','download-failed','download-cancelled','model-deleted','delete-failed'].includes(event)) bridge.showToast(data.message);
   };
 
   function requestModelViaAndroid(url, payload) {
@@ -99,12 +107,17 @@
       box.innerHTML = '<div class="chat-welcome"><div class="welcome-mark">✳</div><strong>嗨，我是拾序 Agent</strong><p>我可以查看安排，也能直接操作本机清单：新增、完成/恢复、改期或删除任务。<br>例如“记下明天下午3点开会”“完成整理书桌”或“删除整理书桌”。</p></div>';
       return;
     }
-    box.innerHTML = messages.map(item => `<div class="chat-message ${item.role === 'user' ? 'user' : 'assistant'}"><div class="chat-bubble">${escapeAndKeepLines(item.text)}</div><span class="chat-time">${safe(item.time || '')}</span></div>`).join('');
+    box.innerHTML = messages.map(item => `<div class="chat-message ${item.role === 'user' ? 'user' : 'assistant'}${item.kind === 'error' ? ' error' : ''}"><div class="chat-bubble">${escapeAndKeepLines(item.text)}</div><span class="chat-time">${safe(item.time || '')}</span></div>`).join('');
     box.scrollTop = box.scrollHeight;
   }
-  function nowTime() { return new Intl.DateTimeFormat('zh-CN', {hour:'2-digit',minute:'2-digit'}).format(new Date()); }
-  function appendMessage(role, text) {
-    messages.push({role, text, time:nowTime()}); saveMessages(); renderMessages();
+  function nowTime() { return new Intl.DateTimeFormat('zh-CN', {hour:'2-digit',minute:'2-digit'}).format(now()); }
+  function appendMessage(role, text, kind) {
+    messages.push({role, text, time:nowTime(), ...(kind ? {kind} : {})}); saveMessages(); renderMessages();
+  }
+  // 发给模型的聊天历史：过滤错误回报（kind:'error'）和序号选择输入（kind:'sequence'），
+  // 避免把“连接模型失败”之类的本机文案当助手发言二次投喂。
+  function modelHistory(limit) {
+    return messages.slice(limit, -1).filter(item => item.kind !== 'error' && item.kind !== 'sequence');
   }
   function showTyping(show) {
     const existing = $('.chat-message.loading');
@@ -119,9 +132,18 @@
     if (/后天/.test(text)) return addDays(base,2);
     if (/明天|明日/.test(text)) return addDays(base,1);
     if (/昨天|昨日/.test(text)) return addDays(base,-1);
+    if (/今天|今日/.test(text)) return base;
+    const weekday = text.match(/(下下|下)?(?:周|星期)([一二三四五六日天])/);
+    if (weekday) {
+      const offset = {'一':0,'二':1,'三':2,'四':3,'五':4,'六':5,'日':6,'天':6}[weekday[2]];
+      const thisWeek = addDays(monday(base), offset);
+      return addDays(thisWeek, weekday[1] === '下下' ? 14 : weekday[1] === '下' ? 7 : 0);
+    }
+    const later = text.match(/(\d{1,2})(?:天|日)后/);
+    if (later) return addDays(base, Number(later[1]));
     const found = text.match(/(20\d{2})[年/.\-](\d{1,2})[月/.\-](\d{1,2})日?/);
     if (found) return `${found[1]}-${pad(Number(found[2]))}-${pad(Number(found[3]))}`;
-    return base;
+    return null;
   }
   function completionLine(list) {
     const completed = list.filter(task => task.done).length;
@@ -172,6 +194,46 @@
     if (exact.length) return exact;
     return tasks.filter(task => task.title.toLocaleLowerCase().includes(query) || query.includes(task.title.toLocaleLowerCase()));
   }
+  // 序号输入：「1」「第一个」「第2条」「十一」→ 数字；无法解析返回 0。批量说法（如“全部”）不匹配，不会进这里。
+  function parseSequenceNumber(raw) {
+    const value = String(raw || '');
+    if (/^\d{1,2}$/.test(value)) { const n = Number(value); return n >= 1 && n <= 20 ? n : 0; }
+    const cn = {'一':1,'两':2,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9};
+    if (cn[value]) return cn[value];
+    if (value === '十') return 10;
+    const tens = value.match(/^十([一二三四五六七八九])$/);
+    if (tens) return 10 + cn[tens[1]];
+    const compound = value.match(/^([一二三四五六七八九])十([一二三四五六七八九])?$/);
+    if (compound) return cn[compound[1]] * 10 + (compound[2] ? cn[compound[2]] : 0);
+    return 0;
+  }
+  // 按 pendingConfirm 里的序号执行原操作：先按 id 复查任务仍存在、状态符合，再执行；成功后回显完整标题。
+  function executePendingChoice(ctx, seq) {
+    const task = bridge.getTasks().find(item => item.id === ctx.ids[seq - 1]);
+    if (!task) return '这一项已经不在清单里了，没有执行任何操作。请把任务名称说全，我再帮你处理。';
+    if (ctx.action === 'delete') {
+      const deleted = bridge.deleteTask(task.id);
+      if (deleted === false) return '这次没有保存上（可能是设备存储空间不足），删除没有生效，请清理存储后重试。';
+      return `已从本机清单删除「${deleted.title}」。`;
+    }
+    if (ctx.action === 'complete' || ctx.action === 'reopen') {
+      if (task.done === (ctx.action === 'complete')) return ctx.action === 'complete' ? `「${task.title}」已经是已完成状态。` : `「${task.title}」已经是待办状态。`;
+      if (bridge.toggleTask(task.id) === false) return '这次没有保存上（可能是设备存储空间不足），任务状态没有更新，请清理存储后重试。';
+      return ctx.action === 'complete' ? `好，已将「${task.title}」标记为完成。` : `已将「${task.title}」恢复为待办。`;
+    }
+    if (ctx.action === 'reschedule') {
+      if (!ctx.date) return '这一项没有可用的目标日期，没有执行改期。请把日期说清楚，比如“改到明天”。';
+      const updated = bridge.updateTask(task.id, {date: ctx.date, ...(ctx.time ? {time: ctx.time} : {})});
+      if (updated === false) return '这次没有保存上（可能是设备存储空间不足），改期没有生效，请清理存储后重试。';
+      return `已将「${updated.title}」调整到${formatDate(updated.date)}${updated.time ? ' ' + updated.time : ''}。`;
+    }
+    return '没有可执行的操作。';
+  }
+  // 多义追问的标准话术：编号清单 + 提示可回编号或更完整名称，并登记待确认上下文。
+  function ambiguousReply(action, candidates, extra) {
+    pendingConfirm = {action, ids: candidates.map(task => task.id), ...(extra || {}), expiresAt: now().getTime() + 5 * 60 * 1000};
+    return `我找到多项相近任务：${candidates.map((task, i) => `${i + 1}.「${task.title}」`).join('')}回复编号或更完整的名称，我不会猜着${action === 'delete' ? '删除' : action === 'reschedule' ? '改期' : '改动'}。`;
+  }
   function taskActionTarget(text, kind) {
     const value = text.trim().replace(/[。！!？?]+$/, '');
     const lead = '(?:请|麻烦)?(?:帮我)?(?:把)?\\s*';
@@ -179,7 +241,7 @@
     const close = '[」”"\\\']?';
     let patterns;
     if (kind === 'delete') {
-      const verbs = '(?:删除|删掉|删去|移除|去掉|取消)(?:掉)?';
+      const verbs = '(?:删除|删掉|删去|移除|去掉|取消(?!完成|做完|已))(?:掉)?';
       patterns = [
         new RegExp(`^${lead}${quote}(.+?)${close}\\s*(?:(?:这个|这条)?(?:任务|待办|日程))?\\s*(?:从清单(?:中)?|从待办(?:中)?)?\\s*${verbs}$`),
         new RegExp(`^${lead}${verbs}\\s*(?:(?:清单(?:里的)?|待办(?:里的)?|任务|日程)\\s*(?:中的?)?)?${quote}(.+?)${close}$`)
@@ -200,20 +262,26 @@
       if (match) return {recognized:true, name:cleanTaskTarget(match[1])};
     }
     const normalized = value.replace(/^(?:请|麻烦)?(?:帮我)?/, '').trim();
-    const startsWithVerb = kind === 'delete' ? /^(?:把)?(?:删除|删掉|删去|移除|去掉|取消)/ : kind === 'complete' ? /^(?:把)?(?:完成了|完成|做完了|做完|勾选|标记完成|标记为已完成|设为已完成)/ : /^(?:把)?(?:撤销完成|撤销已完成|取消完成|取消已完成|恢复未完成|恢复待办|恢复|重新打开|改回待办)/;
-    const endsWithVerb = kind === 'delete' ? /(?:删除|删掉|删去|移除|去掉|取消)(?:掉)?$/ : kind === 'complete' ? /(?:已经完成|已完成|完成了|完成|做完了|做完|勾选完成)$/ : /(?:未完成|待办)$/;
+    const startsWithVerb = kind === 'delete' ? /^(?:把)?(?:删除|删掉|删去|移除|去掉|取消(?!完成|做完|已))/ : kind === 'complete' ? /^(?:把)?(?:完成了|完成|做完了|做完|勾选|标记完成|标记为已完成|设为已完成)/ : /^(?:把)?(?:撤销完成|撤销已完成|取消完成|取消已完成|恢复未完成|恢复待办|恢复|重新打开|改回待办)/;
+    const endsWithVerb = kind === 'delete' ? /(?:删除|删掉|删去|移除|去掉|取消(?!完成|做完|已))(?:掉)?$/ : kind === 'complete' ? /(?:已经完成|已完成|完成了|完成|做完了|做完|勾选完成)$/ : /(?:未完成|待办)$/;
     return startsWithVerb.test(normalized) || endsWithVerb.test(normalized) ? {recognized:true, name:''} : null;
   }
   function tryDelete(text, tasks) {
+    if (/取消(?:完成|做完|已)/.test(text)) return null;
     const parsed = taskActionTarget(text, 'delete');
     if (!parsed) return null;
     if (!parsed.name || parsed.name.length < 2) return '你想删除哪一项任务？请把任务名称告诉我。';
     const candidates = matchingTasks(parsed.name, tasks);
     if (candidates.length === 1) {
-      const deleted = window.ShixuAgentBridge.deleteTask(candidates[0].id);
-      return deleted ? `已从本机清单删除「${deleted.title}」。` : '删除没有成功，请刷新清单后再试。';
+      const deleted = bridge.deleteTask(candidates[0].id);
+      if (deleted === false) return '这次没有保存上（可能是设备存储空间不足），删除没有生效，请清理存储后重试。';
+      return `已从本机清单删除「${deleted.title}」。`;
     }
-    if (candidates.length > 1) return `我找到多项相近任务：${candidates.map(task=>`「${task.title}」`).join('、')}。请说出更完整的名称，我不会猜着删除。`;
+    if (candidates.length > 1) return ambiguousReply('delete', candidates);
+    const value = text.trim().replace(/[。！!？?]+$/, '');
+    if (/^(?:请|麻烦)?(?:帮我)?(?:把)?\s*取消(?!完成|做完|已)/.test(value) || /取消(?!完成|做完|已)(?:掉)?$/.test(value)) {
+      return `“取消${parsed.name}”我没有执行——你是想取消完成（恢复为待办），还是想从清单删除？想恢复就说“恢复${parsed.name}”，想删除就说“删除${parsed.name}”。`;
+    }
     return `我没有在清单里找到「${parsed.name}」，没有删除任何任务。`;
   }
   function tryComplete(text, tasks, desiredDone = true) {
@@ -224,33 +292,91 @@
     const candidates = matchingTasks(parsed.name, tasks);
     const eligible = candidates.filter(task => task.done !== desiredDone);
     if (eligible.length === 1) {
-      window.ShixuAgentBridge.toggleTask(eligible[0].id);
+      if (bridge.toggleTask(eligible[0].id) === false) return '这次没有保存上（可能是设备存储空间不足），任务状态没有更新，请清理存储后重试。';
       return desiredDone ? `好，已将「${eligible[0].title}」标记为完成。` : `已将「${eligible[0].title}」恢复为待办。`;
     }
-    if (eligible.length > 1) return `我找到多项相近任务：${eligible.map(task=>`「${task.title}」`).join('、')}。请把任务名称说得更具体一些。`;
+    if (eligible.length > 1) return ambiguousReply(desiredDone ? 'complete' : 'reopen', eligible);
     if (candidates.length) return desiredDone ? `「${candidates[0].title}」已经是已完成状态。` : `「${candidates[0].title}」已经是待办状态。`;
     return `我没有在清单里找到「${parsed.name}」，没有更改任何任务。`;
   }
   function parseTime(text) {
-    const match = text.match(/(?:上午|早上|中午|下午|晚上|凌晨)?\s*(\d{1,2})(?:[:：点时](\d{2})?)\s*(?:分)?/);
+    const match = text.match(/(?:上午|早上|中午|下午|晚上|凌晨)?\s*(\d{1,2}|十[一二]?|[一二三四五六七八九])(?:点\s*半|\s*半|[:：点时](\d{2})?)\s*(?:分)?/);
     if (!match) return '';
-    let hour=Number(match[1]); const minute=Number(match[2]||0); const period=text.slice(Math.max(0,match.index-4),match.index+match[0].length);
+    const cnHour={'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10,'十一':11,'十二':12};
+    let hour=/^\d+$/.test(match[1]) ? Number(match[1]) : cnHour[match[1]];
+    const minute=match[0].includes('半') ? 30 : Number(match[2]||0); const period=text.slice(Math.max(0,match.index-4),match.index+match[0].length);
     if (/下午|晚上/.test(period) && hour<12) hour+=12;
     if (/凌晨|早上|上午/.test(period) && hour===12) hour=0;
     return hour<=23 && minute<=59 ? `${pad(hour)}:${pad(minute)}` : '';
   }
   function tryReschedule(text, tasks) {
-    const match=text.trim().match(/^(?:请|麻烦)?(?:帮我)?把\s*(.+?)\s*(?:改到|改为|调整到|延到|挪到|移到)\s*(今天|明天|后天|大后天|20\d{2}[年/.\-]\d{1,2}[月/.\-]\d{1,2}日?)(.*)$/);
+    const match=text.trim().match(/^(?:请|麻烦)?(?:帮我)?把\s*(.+?)\s*(?:改到|改为|调整到|延到|挪到|移到)\s*(今天|明天|大后天|后天|(?:下下|下)?(?:周|星期)[一二三四五六日天]|\d{1,2}(?:天|日)后|20\d{2}[年/.\-]\d{1,2}[月/.\-]\d{1,2}日?)(.*)$/);
     if (!match) return null;
     const name=match[1].replace(/[「」“”"']/g,'').trim();
     if (name.length<2) return null;
     const candidates=tasks.filter(task=>task.title.includes(name)||name.includes(task.title));
-    if (candidates.length>1) return `我找到多项相近任务：${candidates.map(t=>`「${t.title}」`).join('、')}。请把任务名称说得更具体一些。`;
-    if (!candidates.length) return `我没有在清单里找到「${name}」。可以先确认一下任务名称。`;
     const date=dateForRequest(match[2]);
     const time=parseTime(match[2]+match[3]);
-    const updated=window.ShixuAgentBridge.updateTask(candidates[0].id,{date,...(time?{time}:{})});
-    return updated ? `已将「${updated.title}」调整到${formatDate(updated.date)}${updated.time?' '+updated.time:''}。` : '这项安排暂时没有更新成功，请再试一次。';
+    if (candidates.length>1) return ambiguousReply('reschedule', candidates, date ? {date, time} : null);
+    if (!candidates.length) return `我没有在清单里找到「${name}」。可以先确认一下任务名称。`;
+    const updated=bridge.updateTask(candidates[0].id,{date,...(time?{time}:{})});
+    if (updated === false) return '这次没有保存上（可能是设备存储空间不足），改期没有生效，请清理存储后重试。';
+    return `已将「${updated.title}」调整到${formatDate(updated.date)}${updated.time?' '+updated.time:''}。`;
+  }
+  // 批量完成：「全部完成」「都完成」「全部标记完成」——对当前所有未完成任务逐个 toggle，免确认但逐条回报。
+  function tryBatchComplete(text, tasks) {
+    const value=text.trim().replace(/[。！!？?]+$/,'');
+    if (!/^(?:请|麻烦)?(?:帮我)?(?:把)?(?:全部|所有|所有的|都|剩下的)(?:任务|待办|事项|日程)?(?:都)?(?:标记完成|设为已完成|完成|做完|勾选)$/.test(value)) return null;
+    const targets=tasks.filter(task=>!task.done);
+    if (!targets.length) return '当前没有未完成的任务，不需要批量完成。';
+    const done=[],failed=[];
+    for (const task of targets) {
+      if (bridge.toggleTask(task.id)===false) failed.push(task.title);
+      else done.push(task);
+    }
+    if (!done.length) return '这批完成没有保存上（可能是设备存储空间不足），一项都没有更新，请清理存储后重试。';
+    const lines=done.map((task,i)=>`${i+1}.「${task.title}」（${formatDate(task.date)}）`).join('\n');
+    if (failed.length) return `有 ${failed.length} 项没有保存上（可能是设备存储空间不足）：${failed.map(title=>`「${title}」`).join('、')}；其余 ${done.length} 项已标记完成：\n${lines}\n请清理存储后重试。`;
+    return `已全部标记完成，共 ${done.length} 项：\n${lines}`;
+  }
+  // 批量删除（两段式）：「把这几个都删了」「全部都删了」——先列清单与总数并登记待确认上下文（复用
+  // pendingConfirm，5 分钟过期，新指令清空），不执行删除；下一轮只认「确认删除/确认/取消」。
+  // 有上轮候选则列那些，否则列今天（含逾期）的未完成任务。
+  function tryBatchDelete(text, tasks, confirmCtx) {
+    const value=text.trim().replace(/[。！!？?]+$/,'');
+    if (!/^(?:请|麻烦)?(?:帮我)?(?:把)?(?:这些|这几个|剩下的|全部|所有|所有的)(?:任务|待办|事项|日程)?(?:都)?(?:删除|删掉|删去|移除|去掉|删了)$/.test(value)) return null;
+    const reuse=!!confirmCtx && confirmCtx.expiresAt>now().getTime() && confirmCtx.ids?.length;
+    const candidates=reuse
+      ? confirmCtx.ids.map(id=>tasks.find(task=>task.id===id)).filter(Boolean)
+      : tasks.filter(task=>!task.done&&task.date<=today());
+    if (!candidates.length) return reuse ? '上一轮列出的任务已经不在清单里了，没有删除任何任务。' : '今天没有可以删除的未完成任务。';
+    pendingConfirm={
+      action:'batch-delete',
+      ids:candidates.map(task=>task.id),
+      snapshot:candidates.map(task=>({id:task.id,title:task.title,date:task.date,time:task.time,category:task.category,priority:task.priority,done:task.done})),
+      expiresAt:now().getTime()+5*60*1000
+    };
+    const lines=candidates.map((task,i)=>`${i+1}.「${task.title}」（${formatDate(task.date)}）`).join('\n');
+    return `共 ${candidates.length} 项，回复“确认删除”执行；回复其他内容则取消。\n${lines}`;
+  }
+  // 确认批量删除：按快照逐条复查仍存在再 delete；部分失败沿用“没有保存上”如实回报，不谎报整体成功。
+  function executeBatchDelete(ctx) {
+    const current=bridge.getTasks();
+    const removed=[],gone=[],failed=[];
+    for (const item of ctx.snapshot) {
+      const task=current.find(entry=>entry.id===item.id);
+      if (!task) { gone.push(item.title); continue; }
+      if (bridge.deleteTask(item.id)===false) failed.push(task.title);
+      else removed.push(task);
+    }
+    const lines=removed.map((task,i)=>`${i+1}.「${task.title}」（${formatDate(task.date)}）`).join('\n');
+    const notes=[];
+    if (gone.length) notes.push(`${gone.length} 项已不在清单，没有删除：${gone.map(title=>`「${title}」`).join('、')}`);
+    if (failed.length) notes.push(`${failed.length} 项没有保存上（可能是设备存储空间不足）：${failed.map(title=>`「${title}」`).join('、')}，请清理存储后重试`);
+    if (!removed.length) return `没有删除任何任务${notes.length?`：${notes.join('；')}。`:'。'}`;
+    let reply=`已删除 ${removed.length} 项：\n${lines}`;
+    if (notes.length) reply+=`\n${notes.join('；')}。`;
+    return reply;
   }
   function tryAdd(text) {
     const normalized = text.trim();
@@ -266,12 +392,16 @@
     if (!raw || /^(?:一下|今天的任务|我的日程|今天日程|(?:今天|明天|后天|大后天|本周|下周)(?:的)?(?:任务|日程|安排)?)$/.test(raw)) return null;
     const date = dateForRequest(raw);
     const time = parseTime(raw);
-    let title=raw.replace(/20\d{2}[年/.\-]\d{1,2}[月/.\-]\d{1,2}日?/g,' ').replace(/大后天|后天|明天|明日|今天|今日/g,' ').replace(/(?:上午|早上|中午|下午|晚上|凌晨)\s*\d{1,2}(?:(?:[:：]\d{2})|点\d{0,2}|时\d{0,2})?|\b\d{1,2}[:：]\d{2}\b/g,' ').replace(/(?:帮我|请|记得|安排一下|安排|任务是|日程是|添加|新增|创建|记下|记住)/g,' ').replace(/[，,：:]/g,' ').replace(/\s+/g,' ').trim();
+    let title=raw.replace(/20\d{2}[年/.\-]\d{1,2}[月/.\-]\d{1,2}日?/g,' ').replace(/大后天|后天|明天|明日|今天|今日|(?:下下|下)?(?:周|星期)[一二三四五六日天]|\d{1,2}(?:天|日)后/g,' ').replace(/(?:上午|早上|中午|下午|晚上|凌晨)\s*(?:\d{1,2}|十[一二]?|[一二三四五六七八九])(?:(?:[:：]\d{2})|点\s*\d{0,2}\s*半?|时\d{0,2})?|\b\d{1,2}[:：]\d{2}\b/g,' ').replace(/(?:帮我|请|记得|安排一下|安排|任务是|日程是|添加|新增|创建|记下|记住)/g,' ').replace(/[，,：:]/g,' ').replace(/\s+/g,' ').trim();
     if (title.length<2 || /^(一下|今天|明天|后天|本周|下周|建议|安排建议|计划建议|怎么安排|规划(?:一下)?)$/.test(title)) return null;
+    if (date === null && /(?:周|星期)|明|昨|今|号|月|年|下下|下周|下个/.test(raw)) return `我想把「${title}」记在哪一天？比如今天、明天、下周三或11月5日。`;
     const category=/复习|课程|作业|阅读|学习|练习|考试/.test(title)?'学习':/买|取|洗|打扫|家|运动|吃饭|医生|牙医/.test(title)?'生活':'工作';
     const priority=/重要|优先|尽快|紧急/.test(raw)?'high':'medium';
-    const item=window.ShixuAgentBridge.addTask({title,date,time,category,priority});
-    return item ? `记下了：「${item.title}」安排在${formatDate(item.date)}${item.time?' '+item.time:''}，已加入清单。` : null;
+    const item=bridge.addTask({title,date:date ?? today(),time,category,priority});
+    if (item === false) return '存储空间不足，这次没有保存上。可以先清理一下设备存储空间，再告诉我要记什么。';
+    let reply=`记下了：「${item.title}」安排在${formatDate(item.date)}${item.time?' '+item.time:''}，已加入清单。`;
+    if (item.time && Number(item.time.slice(0,2))<12 && !/(?:上午|早上|中午|下午|晚上|凌晨)/.test(raw)) reply+=`（已按上午${Number(item.time.slice(0,2))}点记录，如需下午请说“改到下午${Number(item.time.slice(0,2))}点”。）`;
+    return reply;
   }
   function isAgentIntroduction(text) {
     return /(?:你是谁|你是什么(?:助手|应用|模型)?|你叫什么名字?|介绍一下你自己|自我介绍|你会什么|你有什么本事|你能做什么|你可以做什么|你能帮我做什么|你可以帮我做什么)/.test(text);
@@ -284,10 +414,10 @@
     return /画像|记得我|记忆/.test(text);
   }
   function localReply(text) {
-    const tasks=window.ShixuAgentBridge.getTasks();
+    const tasks=bridge.getTasks();
     const lower=text.toLowerCase();
     if (isAgentIntroduction(text)) return '我是拾序 Agent，可以帮你查看今天、明天和本周的任务，汇总完成情况，也能新增、完成或恢复、改期和删除本机清单中的任务。任务操作会先匹配清楚，不会猜着修改。';
-    if (/规划|安排建议|怎么安排|给我安排建议|帮我规划/.test(text)) return planForToday(window.ShixuAgentBridge.getTasks());
+    if (/规划|安排建议|怎么安排|给我安排建议|帮我规划/.test(text)) return planForToday(bridge.getTasks());
     if (/本周|这周|一周/.test(text) && /日程|安排|任务|完成|计划|有哪些|查看|看看/.test(text)) return summarizeWeek(tasks,monday(today()));
     if (/下周/.test(text) && /日程|安排|任务|计划|有哪些|查看|看看/.test(text)) return summarizeWeek(tasks,addDays(monday(today()),7));
     if (/明天|后天|大后天/.test(text) && /日程|安排|任务|计划|有什么|有哪些|查看|看看/.test(text)) return summarizeDay(dateForRequest(text),tasks);
@@ -305,7 +435,7 @@
     if (/帮助|能做什么|怎么用/.test(text)) return '我可以查看今天、明天或本周的安排，统计完成情况；也能直接操作本机清单：新增任务、完成或恢复任务、调整日期/时间、删除任务。试试说“明天下午3点记下复习课程”“完成整理书桌”“把开会改到后天”或“删除整理书桌”。删除和状态变更只会在任务名称匹配清楚时执行。';
     return '我在这里帮你一起理清安排。可以问我“今天有哪些任务”或“本周完成情况”，也可以直接说“记下明天上午10点开会”“完成某项任务”“把某项任务改到后天”或“删除某项任务”。任务操作会直接更新这台设备上的本机清单。';
   }
-  function profileText(tasks=window.ShixuAgentBridge.getTasks()) {
+  function profileText(tasks=bridge.getTasks()) {
     const done=tasks.filter(t=>t.done);
     const categories={};
     done.forEach(t=>categories[t.category]=(categories[t.category]||0)+1);
@@ -316,7 +446,7 @@
     return `${facts}${memoryPart}`;
   }
   function buildTaskContext() {
-    const tasks=window.ShixuAgentBridge.getTasks();
+    const tasks=bridge.getTasks();
     const next=tasks.filter(t=>!t.done&&t.date>=today()).sort((a,b)=>a.date.localeCompare(b.date)||(a.time||'99:99').localeCompare(b.time||'99:99')).slice(0,25);
     return `当前日期：${today()}。本地任务总数 ${tasks.length}，已完成 ${tasks.filter(t=>t.done).length}，未完成 ${tasks.filter(t=>!t.done).length}。接下来最多25项未完成安排：${JSON.stringify(next.map(({title,note,date,time,category,priority,done})=>({title,note,date,time,category,priority,done})))}。用户保存的记忆：${memory||'（未填写）'}。本地已执行的操作结果：`;
   }
@@ -346,7 +476,7 @@
     return clipped&&output?`${output}…`:output;
   }
   function buildCompactLocalTaskContext() {
-    const tasks=window.ShixuAgentBridge.getTasks();
+    const tasks=bridge.getTasks();
     const pending=tasks.filter(task=>!task.done);
     const next=pending.filter(task=>task.date>=today()).sort((a,b)=>a.date.localeCompare(b.date)||(a.time||'99:99').localeCompare(b.time||'99:99')).slice(0,4);
     const items=next.map(task=>`${task.date||'未定'}${task.time?` ${task.time}`:''} ${clipLocalText(task.title,28)}`).join('；');
@@ -357,7 +487,7 @@
     let taskContext=buildCompactLocalTaskContext();
     let savedMemory=clipLocalText(memory,72);
     let result=clipLocalText(actionResult,72);
-    let history=messages.slice(-3,-1).map(item=>`${item.role==='user'?'用户':'助理'}：${clipLocalText(item.text,48)}`).filter(Boolean).join('\n');
+    let history=modelHistory(-3).map(item=>`${item.role==='user'?'用户':'助理'}：${clipLocalText(item.text,48)}`).filter(Boolean).join('\n');
     let current=clipLocalText(text,280);
     const build=()=>({
       system:`${baseSystem}\n日期：${today()}。${taskContext?`清单：${taskContext}。`:''}${savedMemory?`记忆：${savedMemory}。`:''}${result?`本机处理摘要：${result}`:''}`,
@@ -388,7 +518,7 @@
     const url=endpointUrl();
     if (!settings.model || !settings.apiKey) throw new Error('请先在 Agent 设置中填写模型名称和 API Key。');
     const system=`你是拾序 App 的日程 Agent。用简体中文、简洁友好地回复。不得编造清单里没有的数据；可以根据任务摘要做建议，但不要声称已修改任务。任务变更由本机任务工具执行。不要推断用户的性格、健康、身份或生活状况。${buildTaskContext()}${actionResult||'无'}`;
-    const history=messages.slice(-11,-1).map(item=>({role:item.role,content:item.text}));
+    const history=modelHistory(-11).map(item=>({role:item.role,content:item.text}));
     const payload={model:settings.model,messages:[{role:'system',content:system},...history,{role:'user',content:text}],temperature:0.5};
     let response;
     if (window.ShixuModelBridge?.request) response=await requestModelViaAndroid(url,payload);
@@ -417,25 +547,69 @@
   }
   async function handleSend(text) {
     if (busy) return;
-    busy=true; $('#chat-send').disabled=true; appendMessage('user',text); showTyping(true);
-    const tasks=window.ShixuAgentBridge.getTasks();
-    let actionResult=tryAdd(text);
-    if (actionResult === null) actionResult=tryDelete(text,tasks);
-    if (actionResult === null) actionResult=tryComplete(text,tasks,true);
-    if (actionResult === null) actionResult=tryComplete(text,tasks,false);
-    if (actionResult === null) actionResult=tryReschedule(text,tasks);
-    const handledTaskAction=actionResult !== null;
-    if (!handledTaskAction) actionResult=localReply(text);
-    const deterministicLocalIntent=!handledTaskAction && isDeterministicLocalIntent(text);
-    let reply=actionResult;
-    if (settings.provider==='minicpm' && !handledTaskAction && !deterministicLocalIntent) {
-      try { reply=await localModelReply(text,null); }
-      catch (error) { reply=`${actionResult}\n\n（本机模型暂不可用：${error.message || '请检查模型下载和设备内存'}。这条消息及清单数据没有发送到网络。）`; }
-    } else if (settings.provider==='custom' && !handledTaskAction) {
-      try { reply=await modelReply(text,actionResult); }
-      catch (error) { reply=`${actionResult}\n\n（连接模型失败：${error.message || '请检查网络和接口设置'}。这条消息仍已由本地助理处理；也可以切回离线模式。）`; }
+    busy=true; $('#chat-send').disabled=true;
+    // 入口拦截（互斥）：① 批量删除确认词「确认删除/确认/取消」；② 多义追问序号。
+    // 两者均仅在待确认上下文有效时生效；其余输入一律先清空上下文，拦截类输入不写入模型历史。
+    const confirmCtx=pendingConfirm;
+    const confirmValid=!!confirmCtx && confirmCtx.expiresAt>now().getTime();
+    const confirmMatch=text.trim().match(/^(确认删除|确认|取消)$/);
+    const batchPending=confirmValid && confirmCtx.action==='batch-delete';
+    const seqMatch=text.trim().match(/^第?([一二三四五六七八九十\d]+)[个条]?$/);
+    const seqPending=!!seqMatch && confirmValid && confirmCtx.action!=='batch-delete';
+    const intercepted=!!confirmMatch || seqPending;
+    if (!intercepted) pendingConfirm=null;
+    appendMessage('user',text,intercepted ? 'sequence' : undefined); showTyping(true);
+    try {
+      if (confirmMatch) {
+        let answer;
+        if (batchPending) {
+          answer=confirmMatch[1]==='取消' ? '已取消，没有删除任何任务。' : executeBatchDelete(confirmCtx);
+          pendingConfirm=null;
+        } else {
+          answer='没有待确认的删除，请重新说一次要删哪些。';
+        }
+        showTyping(false); appendMessage('assistant',answer);
+        return;
+      }
+      if (seqPending) {
+        const seq=parseSequenceNumber(seqMatch[1]);
+        let answer;
+        if (seq>=1 && seq<=confirmCtx.ids.length) {
+          pendingConfirm=null;
+          answer=executePendingChoice(confirmCtx,seq);
+        } else {
+          answer=`上一轮列出 ${confirmCtx.ids.length} 项相近任务，没有第 ${seq} 项。回复 1—${confirmCtx.ids.length} 的编号，或说更完整的名称。`;
+        }
+        showTyping(false); appendMessage('assistant',answer);
+        return;
+      }
+      const tasks=bridge.getTasks();
+      const batchDelete=tryBatchDelete(text,tasks,confirmCtx);
+      if (batchDelete !== null) { showTyping(false); appendMessage('assistant',batchDelete); return; }
+      const batchComplete=tryBatchComplete(text,tasks);
+      if (batchComplete !== null) { showTyping(false); appendMessage('assistant',batchComplete); return; }
+      let actionResult=tryAdd(text);
+      if (actionResult === null) actionResult=tryDelete(text,tasks);
+      if (actionResult === null) actionResult=tryComplete(text,tasks,true);
+      if (actionResult === null) actionResult=tryComplete(text,tasks,false);
+      if (actionResult === null) actionResult=tryReschedule(text,tasks);
+      const handledTaskAction=actionResult !== null;
+      if (!handledTaskAction) actionResult=localReply(text);
+      const deterministicLocalIntent=!handledTaskAction && isDeterministicLocalIntent(text);
+      let reply=actionResult, replyKind=null;
+      if (settings.provider==='minicpm' && !handledTaskAction && !deterministicLocalIntent) {
+        try { reply=await localModelReply(text,null); }
+        catch (error) { reply=`${actionResult}\n\n（本机模型暂不可用：${error.message || '请检查模型下载和设备内存'}。这条消息及清单数据没有发送到网络。）`; replyKind='error'; }
+      } else if (settings.provider==='custom' && !handledTaskAction) {
+        try { reply=await modelReply(text,actionResult); }
+        catch (error) { reply=`${actionResult}\n\n（连接模型失败：${error.message || '请检查网络和接口设置'}。这条消息仍已由本地助理处理；也可以切回离线模式。）`; replyKind='error'; }
+      }
+      showTyping(false); appendMessage('assistant',reply,replyKind);
+    } catch (error) {
+      appendMessage('assistant',`操作没有完成：${error?.message || '发生了未知错误'}，清单数据未受影响。`,'error');
+    } finally {
+      showTyping(false); busy=false; $('#chat-send').disabled=false; $('#chat-input').focus(); refresh();
     }
-    showTyping(false); appendMessage('assistant',reply); busy=false; $('#chat-send').disabled=false; $('#chat-input').focus(); refresh();
   }
   function refresh() {
     const connected=settings.provider==='custom'&&settings.model&&settings.apiKey;
@@ -445,8 +619,8 @@
     renderMessages();
   }
   function evaluation() {
-    const tasks=window.ShixuAgentBridge.getTasks();
-    const now=Date.now(); const since=now-30*86400000;
+    const tasks=bridge.getTasks();
+    const since=now().getTime()-30*86400000;
     const recent=tasks.filter(t=>(Number(t.createdAt)||0)>=since||(Number(t.completedAt)||0)>=since);
     const base=recent.length?recent:tasks;
     const done=base.filter(t=>t.done).length; const rate=base.length?Math.round(done/base.length*100):0;
@@ -483,8 +657,8 @@
       });
       $('#download-local-model').addEventListener('click',()=>{
         refreshLocalModelStatus();
-        if (!localModelStatus.supported) { window.ShixuAgentBridge.showToast('此设备不支持本机模型下载与推理'); return; }
-        if (localModelStatus.downloaded) { window.ShixuAgentBridge.showToast('本机模型已就绪'); return; }
+        if (!localModelStatus.supported) { bridge.showToast('此设备不支持本机模型下载与推理'); return; }
+        if (localModelStatus.downloaded) { bridge.showToast('本机模型已就绪'); return; }
         window.ShixuLocalModelBridge?.download();
       });
       $('#cancel-local-model').addEventListener('click',()=>window.ShixuLocalModelBridge?.cancelDownload());
@@ -493,26 +667,26 @@
         const provider=$('#model-provider').value;
         if (provider==='custom') {
           const endpoint=$('#model-endpoint').value.trim(); const model=$('#model-name').value.trim(); const apiKey=$('#model-api-key').value.trim()||settings.apiKey;
-          if (!/^https:\/\//i.test(endpoint)) { window.ShixuAgentBridge.showToast('请输入 HTTPS 接口地址'); return; }
-          if (!model||!apiKey) { window.ShixuAgentBridge.showToast('请填写模型名称和 API Key'); return; }
-          if (!$('#model-consent').checked) { window.ShixuAgentBridge.showToast('请先确认外部模型的数据发送说明'); return; }
+          if (!/^https:\/\//i.test(endpoint)) { bridge.showToast('请输入 HTTPS 接口地址'); return; }
+          if (!model||!apiKey) { bridge.showToast('请填写模型名称和 API Key'); return; }
+          if (!$('#model-consent').checked) { bridge.showToast('请先确认外部模型的数据发送说明'); return; }
           settings={provider,endpoint,model,apiKey};
           window.ShixuLocalModelBridge?.unload();
         } else if (provider==='minicpm') {
           refreshLocalModelStatus();
-          if (!localModelStatus.supported) { window.ShixuAgentBridge.showToast('此设备暂不支持 LiteRT-LM 本机推理'); return; }
-          if (!localModelStatus.downloaded) { window.ShixuAgentBridge.showToast('请先手动下载 MiniCPM5-1B，再启用本机模型'); return; }
+          if (!localModelStatus.supported) { bridge.showToast('此设备暂不支持 LiteRT-LM 本机推理'); return; }
+          if (!localModelStatus.downloaded) { bridge.showToast('请先手动下载 MiniCPM5-1B，再启用本机模型'); return; }
           settings={...settings,provider:'minicpm'};
         } else {
           settings={...settings,provider:'local'};
           window.ShixuLocalModelBridge?.unload();
         }
-        try { localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings)); } catch (_) { window.ShixuAgentBridge.showToast('保存失败，请检查设备存储空间'); return; }
-        refresh(); closeSettings(); window.ShixuAgentBridge.showToast(settings.provider==='local'?'已切换到离线助理':settings.provider==='minicpm'?'已切换到本机 MiniCPM5-1B':'模型设置已保存');
+        try { localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings)); } catch (_) { bridge.showToast('保存失败，请检查设备存储空间'); return; }
+        refresh(); closeSettings(); bridge.showToast(settings.provider==='local'?'已切换到离线助理':settings.provider==='minicpm'?'已切换到本机 MiniCPM5-1B':'模型设置已保存');
       });
     } else if (tab==='memory') {
-      $('#save-memory').addEventListener('click',()=>{ memory=$('#agent-memory').value.trim(); try{localStorage.setItem(MEMORY_KEY,memory);}catch(_){} renderSettings('memory'); refresh(); window.ShixuAgentBridge.showToast('记忆已保存在本机'); });
-      $('#clear-memory').addEventListener('click',()=>{memory='';localStorage.removeItem(MEMORY_KEY);renderSettings('memory');refresh();window.ShixuAgentBridge.showToast('已清空 Agent 记忆');});
+      $('#save-memory').addEventListener('click',()=>{ memory=$('#agent-memory').value.trim(); try{localStorage.setItem(MEMORY_KEY,memory);}catch(_){} renderSettings('memory'); refresh(); bridge.showToast('记忆已保存在本机'); });
+      $('#clear-memory').addEventListener('click',()=>{memory='';localStorage.removeItem(MEMORY_KEY);renderSettings('memory');refresh();bridge.showToast('已清空 Agent 记忆');});
     }
   }
   function openSettings(tab='model') { $('#agent-settings-backdrop').hidden=false; document.body.style.overflow='hidden'; renderSettings(tab); }
@@ -527,7 +701,10 @@
     $('#agent-settings-close').addEventListener('click',closeSettings);
     $('#agent-settings-backdrop').addEventListener('click',event=>{if(event.target.id==='agent-settings-backdrop')closeSettings();});
     $$('.settings-tab').forEach(button=>button.addEventListener('click',()=>renderSettings(button.dataset.settingsTab)));
-    $('#agent-clear-chat').addEventListener('click',()=>{messages=[];saveMessages();renderMessages();});
+    $('#agent-clear-chat').addEventListener('click',()=>{
+      if (!clearChatArmed) { clearChatArmed=true; bridge.showToast('再点一次「清空对话」确认清空'); clearTimeout(clearChatTimer); clearChatTimer=setTimeout(()=>{clearChatArmed=false;},3000); return; }
+      clearChatArmed=false; clearTimeout(clearChatTimer); pendingConfirm=null; messages=[]; saveMessages(); renderMessages();
+    });
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('#agent-settings-backdrop').hidden)closeSettings();});
   }
   window.ShixuAgent={refresh};
