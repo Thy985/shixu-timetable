@@ -33,6 +33,7 @@ public final class MainActivity extends Activity {
     private static final ExecutorService MODEL_EXECUTOR = Executors.newSingleThreadExecutor();
     private WebView webView;
     private LocalModelBridge localModelBridge;
+    private com.shixu.todo.TaskBridge taskBridge;
     private ValueCallback<Uri[]> filePathCallback;
 
     private static boolean isBundledPage(Uri uri) {
@@ -149,6 +150,8 @@ public final class MainActivity extends Activity {
         webView.addJavascriptInterface(new ModelRequestBridge(webView), "ShixuModelBridge");
         localModelBridge = new LocalModelBridge(this, webView);
         webView.addJavascriptInterface(localModelBridge, "ShixuLocalModelBridge");
+        taskBridge = new com.shixu.todo.TaskBridge(this);
+        taskBridge.attachWebView(webView);
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
