@@ -201,10 +201,10 @@ internal object TaskBridge {
     }
 
     /** JavascriptInterface — 暴露给 JS 调用的原生对象 */
-    inner class CallbackInterface {
+    class CallbackInterface {
         @JavascriptInterface
         fun callback(callbackId: String, resultJson: String) {
-            onJsCallback(callbackId, resultJson)
+            TaskBridge.onJsCallback(callbackId, resultJson)
         }
     }
 }

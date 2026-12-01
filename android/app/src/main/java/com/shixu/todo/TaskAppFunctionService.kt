@@ -2,15 +2,12 @@ package com.shixu.todo
 
 import android.app.Service
 import android.content.Intent
-import android.os.Build
 import android.os.IBinder
 import androidx.annotation.RequiresApi
 import androidx.appfunctions.AppFunctionDeclaration
 import androidx.appfunctions.AppFunctionSerializable
 import androidx.appfunctions.AppFunctionService
 import androidx.appfunctions.AppFunctionServiceEntryPoint
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * 拾序 AppFunctions 抽象基类 — 暴露任务操作给 Android 系统级 AI。
@@ -21,9 +18,9 @@ import kotlinx.coroutines.withContext
  * - 实际执行通过 TaskBridge 桥接到 WebView 内的 JS 任务引擎（localStorage 数据）
  * - 数据不离开设备，不经过任何云端
  */
-@RequiresApi(Build.VERSION_CODES.SIXTEEN)
+@RequiresApi(36)
 @AppFunctionServiceEntryPoint(
-    serviceName = "com.shixu.todo.TaskAppFunctionService",
+    serviceName = "TaskAppFunctionService",
     appFunctionXmlFileName = "task_app_function_service"
 )
 abstract class BaseTaskAppFunctionService : AppFunctionService() {
@@ -38,10 +35,7 @@ abstract class BaseTaskAppFunctionService : AppFunctionService() {
      * @param priority 优先级：high / medium / low；为空则默认"medium"
      * @return 创建结果，包含成功状态和任务信息
      */
-    @AppFunctionDeclaration(
-        description = "创建一个新任务，可设置标题、日期、时间、分类和优先级。",
-        isDescribedByKDoc = true
-    )
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
     suspend fun createTask(
         title: String,
         date: String? = null,
@@ -56,10 +50,7 @@ abstract class BaseTaskAppFunctionService : AppFunctionService() {
      * @param query 任务标题关键词（至少 2 个字符）
      * @return 完成结果，包含被完成的任务信息
      */
-    @AppFunctionDeclaration(
-        description = "按标题关键词完成（标记为已完成）匹配的任务。",
-        isDescribedByKDoc = true
-    )
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
     suspend fun completeTask(query: String): TaskResult = TaskBridge.completeTask(query)
 
     /**
@@ -68,10 +59,7 @@ abstract class BaseTaskAppFunctionService : AppFunctionService() {
      * @param query 任务标题关键词（至少 2 个字符）
      * @return 删除结果，包含被删除的任务信息
      */
-    @AppFunctionDeclaration(
-        description = "按标题关键词删除匹配的任务。",
-        isDescribedByKDoc = true
-    )
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
     suspend fun deleteTask(query: String): TaskResult = TaskBridge.deleteTask(query)
 
     /**
@@ -81,10 +69,7 @@ abstract class BaseTaskAppFunctionService : AppFunctionService() {
      * @param status 筛选状态：pending / completed / all；默认 all
      * @return 任务列表，按日期和时间排序
      */
-    @AppFunctionDeclaration(
-        description = "列出任务清单，可按日期和状态筛选。",
-        isDescribedByKDoc = true
-    )
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
     suspend fun listTasks(
         date: String? = null,
         status: String? = "all"
@@ -95,23 +80,12 @@ abstract class BaseTaskAppFunctionService : AppFunctionService() {
      *
      * @return 今日任务统计和列表
      */
-    @AppFunctionDeclaration(
-        description = "获取今天的任务汇总，包括完成进度和任务列表。",
-        isDescribedByKDoc = true
-    )
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
     suspend fun getTodaySummary(): TodaySummary = TaskBridge.getTodaySummary()
 }
 
-/**
- * 拾序 AppFunctions Service — 系统通过 manifest 注册此 Service。
- *
- * 继承 BaseTaskAppFunctionService 以获得 @AppFunctionServiceEntryPoint 注解扫描。
- * 生命周期由系统管理，不需要 onBind 返回 Binder。
- */
-@RequiresApi(Build.VERSION_CODES.SIXTEEN)
-class TaskAppFunctionService : BaseTaskAppFunctionService() {
-    override fun onBind(intent: Intent?): IBinder? = null
-}
+// 注意：具体 Service 类由 KSP 编译器生成（实现函数调度与生命周期），
+// manifest 注册的 .TaskAppFunctionService 即生成产物，无需手写。
 
 // ── 数据模型（暴露给 AI 的序列化类型）─────────────────────────
 
