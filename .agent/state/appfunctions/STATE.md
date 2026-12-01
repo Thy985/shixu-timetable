@@ -10,7 +10,7 @@
 ```yaml
 schema_version: 1
 task_id: 1639d353
-status: planning
+status: completed
 started_at: 2026-12-01T19:27:40.082262
 last_checkpoint_at: 2026-12-01T19:27:40.082262
 ```
@@ -60,9 +60,9 @@ steps:
     evidence: APK 构建成功 + 77/77 JS 测试通过 + AppFunctions schema 验证
   - id: S6
     name: 反馈经验
-    status: Deferred
+    status: Completed
     reason_if_skipped: []
-    evidence: 待实现完成后执行
+    evidence: agent.js→assets 同步流程已修正；桥接回调入口名不一致已修复并回归
 ```
 
 ## 3. Gates Status
