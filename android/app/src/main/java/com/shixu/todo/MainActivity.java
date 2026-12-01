@@ -32,7 +32,7 @@ public final class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST_CODE = 1001;
     private static final ExecutorService MODEL_EXECUTOR = Executors.newSingleThreadExecutor();
     private WebView webView;
-    private LocalModelBridge localModelBridge;
+    private com.shixu.todo.TaskBridge taskBridge;
     private ValueCallback<Uri[]> filePathCallback;
 
     private static boolean isBundledPage(Uri uri) {
@@ -147,8 +147,7 @@ public final class MainActivity extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
 
         webView.addJavascriptInterface(new ModelRequestBridge(webView), "ShixuModelBridge");
-        localModelBridge = new LocalModelBridge(this, webView);
-        webView.addJavascriptInterface(localModelBridge, "ShixuLocalModelBridge");
+        com.shixu.todo.TaskBridge.INSTANCE.attachWebView(webView);
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -207,10 +206,6 @@ public final class MainActivity extends Activity {
         if (filePathCallback != null) {
             filePathCallback.onReceiveValue(null);
             filePathCallback = null;
-        }
-        if (localModelBridge != null) {
-            localModelBridge.close();
-            localModelBridge = null;
         }
         if (webView != null) {
             webView.stopLoading();

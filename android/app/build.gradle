@@ -1,18 +1,19 @@
 plugins {
     id 'com.android.application'
+    id 'com.google.devtools.ksp'
 }
 
 android {
     namespace 'com.shixu.todo'
-    compileSdk 35
-    buildToolsVersion '35.0.0'
+    compileSdk 37
+    buildToolsVersion '37.0.0'
 
     defaultConfig {
         applicationId 'com.shixu.todo'
-        minSdk 23
-        targetSdk 34
-        versionCode 12
-        versionName '1.7.0'
+        minSdk 36
+        targetSdk 36
+        versionCode 15
+        versionName '1.8.1'
     }
 
     compileOptions {
@@ -22,5 +23,9 @@ android {
 }
 
 dependencies {
-    implementation 'com.google.ai.edge.litertlm:litertlm-android:0.18.0'
+    // LiteRT-LM 本机模型已暂时移除：它强制 Kotlin 2.4.0 metadata，
+    // 与 AGP 9.1 内置 Kotlin 2.2.0 冲突。未来恢复时需同步升级工具链。
+    implementation 'androidx.appfunctions:appfunctions:1.0.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
+    ksp 'androidx.appfunctions:appfunctions-compiler:1.0.0'
 }
