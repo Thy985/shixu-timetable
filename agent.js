@@ -786,43 +786,43 @@
         category: ['工作', '生活', '学习'].includes(params.category) ? params.category : '生活',
         priority: ['high', 'medium', 'low'].includes(params.priority) ? params.priority : 'medium'
       });
-      window.__shixuAppFunctionCallback(callbackId, JSON.stringify(
+      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(
         item ? {success:true,message:`已创建「${item.title}」`,taskId:item.id,taskTitle:item.title}
              : {success:false,message:'创建失败（存储空间不足或标题为空）'}
       ));
     },
     completeTask(params, callbackId) {
       const query = String(params.query || '').trim();
-      if (query.length < 2) { window.__shixuAppFunctionCallback(callbackId, JSON.stringify({success:false,message:'关键词至少 2 个字符'})); return; }
+      if (query.length < 2) { window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false,message:'关键词至少 2 个字符'})); return; }
       const tasks = bridge.getTasks();
       const candidates = tasks.filter(t => t.title.toLowerCase().includes(query.toLowerCase()));
       const eligible = candidates.filter(t => !t.done);
       if (eligible.length === 1) {
         bridge.toggleTask(eligible[0].id);
-        window.__shixuAppFunctionCallback(callbackId, JSON.stringify({success:true,message:`已完成「${eligible[0].title}」`,taskId:eligible[0].id,taskTitle:eligible[0].title}));
+        window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:true,message:`已完成「${eligible[0].title}」`,taskId:eligible[0].id,taskTitle:eligible[0].title}));
       } else if (eligible.length > 1) {
         const titles = eligible.map((t, i) => `${i + 1}.「${t.title}」`).join('、');
-        window.__shixuAppFunctionCallback(callbackId, JSON.stringify({success:false,message:`找到 ${eligible.length} 项匹配，请用更具体的关键词：${titles}`}));
+        window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false,message:`找到 ${eligible.length} 项匹配，请用更具体的关键词：${titles}`}));
       } else {
-        window.__shixuAppFunctionCallback(callbackId, JSON.stringify({success:false,message:candidates.length ? '该任务已完成' : `未找到匹配「${query}」的任务`}));
+        window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false,message:candidates.length ? '该任务已完成' : `未找到匹配「${query}」的任务`}));
       }
     },
     deleteTask(params, callbackId) {
       const query = String(params.query || '').trim();
-      if (query.length < 2) { window.__shixuAppFunctionCallback(callbackId, JSON.stringify({success:false,message:'关键词至少 2 个字符'})); return; }
+      if (query.length < 2) { window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false,message:'关键词至少 2 个字符'})); return; }
       const tasks = bridge.getTasks();
       const candidates = tasks.filter(t => t.title.toLowerCase().includes(query.toLowerCase()));
       if (candidates.length === 1) {
         const deleted = bridge.deleteTask(candidates[0].id);
-        window.__shixuAppFunctionCallback(callbackId, JSON.stringify(
+        window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(
           deleted ? {success:true,message:`已删除「${deleted.title}」`,taskId:candidates[0].id,taskTitle:candidates[0].title}
                  : {success:false,message:'删除失败（存储空间不足）'}
         ));
       } else if (candidates.length > 1) {
         const titles = candidates.map((t, i) => `${i + 1}.「${t.title}」`).join('、');
-        window.__shixuAppFunctionCallback(callbackId, JSON.stringify({success:false,message:`找到 ${candidates.length} 项匹配，请用更具体的关键词：${titles}`}));
+        window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false,message:`找到 ${candidates.length} 项匹配，请用更具体的关键词：${titles}`}));
       } else {
-        window.__shixuAppFunctionCallback(callbackId, JSON.stringify({success:false,message:`未找到匹配「${query}」的任务`}));
+        window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false,message:`未找到匹配「${query}」的任务`}));
       }
     },
     listTasks(params, callbackId) {
@@ -832,7 +832,7 @@
       if (status === 'pending') tasks = tasks.filter(t => !t.done);
       else if (status === 'completed') tasks = tasks.filter(t => t.done);
       tasks.sort((a, b) => a.date.localeCompare(b.date) || (a.time || '99:99').localeCompare(b.time || '99:99'));
-      window.__shixuAppFunctionCallback(callbackId, JSON.stringify(tasks.map(t => ({
+      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(tasks.map(t => ({
         id: t.id, title: t.title, date: t.date, time: t.time || null,
         category: t.category, priority: t.priority, done: t.done
       }))));
@@ -849,7 +849,7 @@
         completionRate: tasks.length ? Math.round(completed / tasks.length * 100) : 0,
         tasks: tasks.map(t => ({id: t.id, title: t.title, date: t.date, time: t.time || null, category: t.category, priority: t.priority, done: t.done}))
       };
-      window.__shixuAppFunctionCallback(callbackId, JSON.stringify(result));
+      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(result));
     }
   };
 })();
