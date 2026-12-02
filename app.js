@@ -154,7 +154,12 @@
     $('#records-page').hidden = view !== 'records';
     $('#courses-page').hidden = view !== 'courses';
     $('#records-back').hidden = view !== 'list';
-    $('#mobile-add').hidden = view === 'records' || view === 'courses';
+    // 右下角加号跟随当前页面：今天/日程/清单新建任务，课表新增课程，记录写一笔。
+    const addLabels = {today: '新建任务', schedule: '新建日程', list: '新建任务', records: '写记录', courses: '新增课程'};
+    const addLabel = addLabels[view] || '新建任务';
+    $('#mobile-add').hidden = false;
+    $('#mobile-add').setAttribute('aria-label', addLabel);
+    $('#mobile-add').title = addLabel;
     closeMoreMenu();
     const copy = {
       today: ['今天', '把注意力留给眼前这一件事。'],
@@ -544,7 +549,22 @@
   $('#week-next').addEventListener('click', () => { scheduleWeekStart = addDays(scheduleWeekStart, 7); selectedScheduleDate = addDays(selectedScheduleDate, 7); render(); });
   $('#week-today').addEventListener('click', () => { scheduleWeekStart = startOfWeek(todayISO); selectedScheduleDate = todayISO; render(); });
   $('#add-task').addEventListener('click', () => openModal());
-  $('#mobile-add').addEventListener('click', () => openModal());
+  // 加号按当前页面分流：课表→课程弹层（预填今天星期），记录→聚焦记录输入框，其余→任务/日程弹层。
+  $('#mobile-add').addEventListener('click', () => {
+    if (view === 'courses') {
+      const todayWeekday = new Date(`${todayISO}T12:00:00`).getDay() || 7; // 周日 0 → 7
+      openCourseModal(null, {weekday: todayWeekday, period: 1});
+      return;
+    }
+    if (view === 'records') {
+      const input = $('#record-input');
+      if (!input) return;
+      input.scrollIntoView({block: 'center', behavior: 'smooth'});
+      input.focus({preventScroll: true});
+      return;
+    }
+    openModal();
+  });
   $('#modal-close').addEventListener('click', closeModal);
   $('#cancel-modal').addEventListener('click', closeModal);
   modal.addEventListener('click', event => { if (event.target === modal) closeModal(); });
