@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>课表导入 · 桌面端到端预览</title>
+  <link rel="stylesheet" href="../styles.css" />
+  <style>
+    body { max-width: 860px; margin: 0 auto; padding: 24px 16px 60px; background: #f7f8f4; }
+    h1 { font-size: 20px; color: #334138; margin: 8px 0 4px; }
+    .sub { color: #98a49a; font-size: 12px; margin-bottom: 18px; }
+    textarea { width: 100%; height: 140px; padding: 10px 12px; border: 1px solid #e7ece3; border-radius: 10px; font-family: Consolas, monospace; font-size: 11px; background: #fff; color: #334138; resize: vertical; }
+    .row { display: flex; gap: 10px; margin: 12px 0 18px; align-items: center; flex-wrap: wrap; }
+    .row input { width: 90px; padding: 7px 10px; border: 1px solid #e7ece3; border-radius: 9px; font-size: 12px; }
+    button { padding: 8px 16px; border: 0; border-radius: 9px; background: #3c5c46; color: #f6f9f4; font-size: 12px; font-weight: 600; cursor: pointer; }
+    button.ghost { background: #eef2ea; color: #5c6b60; font-weight: 400; }
+    #out { background: #fff; border: 1px solid #e7ece3; border-radius: 14px; padding: 16px; min-height: 600px; }
+    #log { margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: #eef2ea; color: #5c6b60; font-size: 11px; font-family: Consolas, monospace; white-space: pre-wrap; display: none; }
+    #log.show { display: block; }
+    /* 覆盖内联 app CSS 的 viewport 高度（预览页内容定高） */
+    body, .app-shell, .main-content, .task-modal { min-height: 0 !important; height: auto !important; max-height: none !important; }
+    .app-shell { display: none; }
+  </style>
+</head>
+<body>
+  <h1>课表导入 · 桌面端到端预览</h1>
+  <p class="sub">粘贴教务系统课表页 HTML（真机提取的 page.html 全文）→ 解析 → 渲染网格。与 App 内使用同一套解析/渲染代码，所见即所得。</p>
+
+  <textarea id="html" placeholder="粘贴教务系统课表页 HTML…"></textarea>
+  <div class="row">
+    <button id="run">解析并渲染</button>
+    <button class="ghost" id="load-fixture">加载本地 fixture</button>
+    <label>当前周 <input id="week" type="number" min="1" max="25" value="1" /></label>
+    <span id="summary" style="color:#98a49a;font-size:11px;"></span>
+  </div>
+
+  <div id="out"></div>
+  <div id="log"></div>
+
+  <script src="../courses.js"></script>
+  <script src="../course-import.js"></script>
+  <script src="../timetable-render.js"></script>
+  <script>
+    const $ = selector => document.querySelector(selector);
+    let courses = [];
+
+    $('#run').addEventListener('click', () => {
+      const html = $('#html').value.trim();
+      if (!html) { log('请先粘贴教务系统课表页 HTML'); return; }
+      const parsed = window.ShixuCourseImport.parseCourseHtml(html);
+      log(`parsed=${parsed.length} ${parsed.slice(0, 5).map(c => `${c.title}@w${c.weekday}`).join(', ')}`);
+      if (!parsed.length) return;
+      courses = parsed.map(raw => window.ShixuCourses.createCourse(raw)).filter(Boolean);
+      const week = Math.min(25, Math.max(1, Number($('#week').value) || 1));
+      const result = window.ShixuTimetable.renderTimetableGrid(courses, week, {
+        searchCourses: list => list,
+        isInWeek: (c, w) => window.ShixuCourses.isInWeek(c, w),
+        escapeHtml: escapeHtml,
+        todayISO: new Date().toISOString().slice(0, 10)
+      });
+      $('#out').innerHTML = result.html;
+      $('#summary').textContent = `本周 ${result.weeklyCount} 门 · 展示 ${result.displayCount} 门 · 网格 ${result.hasGrid ? '有' : '无'}`;
+      log(`渲染完成：本周 ${result.weeklyCount} 门，展示 ${result.displayCount} 门`);
+    });
+
+    $('#load-fixture').addEventListener('click', async () => {
+      try {
+        const res = await fetch('../tests/fixtures/jwxt-page.html');
+        if (!res.ok) throw new Error(`fixture 不存在（${res.status}）——先跑 pull-fixture 真机抓取`);
+        $('#html').value = await res.text();
+        log('fixture 已加载，点「解析并渲染」');
+      } catch (err) { log(err.message); }
+    });
+
+    function log(message) {
+      const el = $('#log');
+      el.textContent += message + '\n';
+      el.classList.add('show');
+    }
+    function escapeHtml(value) {
+      return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+  </script>
+</body>
+</html>

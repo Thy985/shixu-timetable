@@ -5,7 +5,18 @@
   const SCHEMA_KEY = 'shixu.schema.v1';
   const SCHEMA_VERSION = 2;
   const RECORDS_KEY = 'shixu.records.v1';
-  const AGENT_MEMORY_KEY = 'shixu.agent.memory.v1';
+  const COURSES_KEY = 'shixu.courses.v1';
+  const COURSE_WEEK_KEY = 'shixu.course-week.v1';
+  const TERM_START_KEY = 'shixu.term-start.v1'; // 学期第 1 周周一的日期（ICS 展开锚点 + 周标签日期范围）
+  const TERM_WEEKS_KEY = 'shixu.term-weeks.v1'; // 学期总周数
+  // 学期当前周：导入时由用户确认（优先取教务系统页面文本中的"第 N 周"），
+  // 课表页默认显示该周，"本周"按钮回到该周。持久化在 COURSE_WEEK_KEY。
+  let termWeek = Math.min(25, Math.max(1, Number(readJSON(COURSE_WEEK_KEY, null)) || 1));
+  let termStartISO = readJSON(TERM_START_KEY, null) || '';
+  let termTotalWeeks = Math.min(25, Math.max(1, Number(readJSON(TERM_WEEKS_KEY, null)) || 20));
+  let courseWeek = termWeek; // 当前查看周；切换后按 isInWeek 过滤
+  let currentDetailCourseId = null; // 详情视图打开的课程 id
+  let expandedConflictGroupId = null; // 网格下方展开的重叠课程组 id
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const pad = n => String(n).padStart(2, '0');
@@ -68,9 +79,16 @@
     return seeded;
   }
 
-  let tasks = loadTasks();
+  let tasks = window.ShixuCourseImport.rollRecurringTasks(loadTasks(), todayISO).next;
   // 旧数据没有记录时按“无记录”处理，不清空任何既有数据。
   let records = window.ShixuRecords.normalizeRecords(readJSON(RECORDS_KEY, []));
+  // 课程表独立存储：课表页展示周期课程，提醒任务按周期滚动生成。
+  // 读入即按内容去重并写回——旧版本每次导入生成随机 id，设备上可能堆积同一课表的多份副本。
+  const storedCourses = readJSON(COURSES_KEY, []);
+  let courses = window.ShixuCourses.normalizeCourses(storedCourses);
+  if (Array.isArray(storedCourses) && courses.length !== storedCourses.length) {
+    try { localStorage.setItem(COURSES_KEY, JSON.stringify(courses)); } catch (_) {}
+  }
   let view = 'today';
   let listStatus = 'pending';
   let activeFilter = '全部';
@@ -102,6 +120,20 @@
     try { localStorage.setItem(RECORDS_KEY, JSON.stringify(records)); markSchema(); return true; }
     catch (_) { showToast('设备存储空间不足，记录暂未保存'); return false; }
   }
+  function saveCourses(next = courses) {
+    courses = next;
+    try { localStorage.setItem(COURSES_KEY, JSON.stringify(courses)); markSchema(); return true; }
+    catch (_) { showToast('设备存储空间不足，课程表暂未保存'); return false; }
+  }
+  // 清单 JSON 导出（AppFunctions / 更多菜单共用）。
+  function exportTasksJson() {
+    const blob = new Blob([JSON.stringify(tasks, null, 2)], {type: 'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `清单_${todayISO}.json`; a.click();
+    URL.revokeObjectURL(url);
+    showToast('清单已导出为 JSON');
+  }
   function showToast(message) {
     toastNode.textContent = message;
     toastNode.classList.add('show');
@@ -111,24 +143,24 @@
   function setView(nextView) {
     view = nextView;
     activeFilter = '全部';
-    // 记录可能由 Agent 直接写入存储；切回记录页时重新读取，避免显示旧数据。
+    // 记录页数据独立存储，切回时重新读取，避免显示旧数据。
     if (view === 'records') records = window.ShixuRecords.normalizeRecords(readJSON(RECORDS_KEY, []));
     $$('.nav-item, .mobile-nav-item').forEach(button => button.classList.toggle('active', button.dataset.view === view));
-    document.body.classList.toggle('agent-mode', view === 'agent');
     document.body.classList.toggle('records-mode', view === 'records');
-    $('#agent-page').hidden = view !== 'agent';
+    document.body.classList.toggle('courses-mode', view === 'courses');
+    // 顶栏（品牌 + 更多菜单）只在首页显示，其余页面全屏沉浸。
+    document.body.classList.toggle('view-today', view === 'today');
     $('#records-page').hidden = view !== 'records';
+    $('#courses-page').hidden = view !== 'courses';
     $('#records-back').hidden = view !== 'list';
-    $('#mobile-add').hidden = view === 'records';
-    $('#agent-settings-btn').hidden = view !== 'agent';
-    $('#agent-back-btn').hidden = view !== 'agent';
-    $('#agent-open-btn').hidden = view !== 'today';
+    $('#mobile-add').hidden = view === 'records' || view === 'courses';
+    closeMoreMenu();
     const copy = {
       today: ['今天', '把注意力留给眼前这一件事。'],
       schedule: ['日程', '连续七天安排清楚，也给每一天留点余地。'],
       list: ['清单', '待办和已完成的事，都在这里。'],
       records: ['记录', '随手记下，之后再整理。'],
-      agent: ['Agent', '和你的日程搭档一起看安排、做规划。']
+      courses: ['课表', '']
     }[view];
     $('#page-title').textContent = copy[0];
     $('#page-subtitle').textContent = copy[1];
@@ -285,7 +317,7 @@
     $('#task-list').innerHTML = groupedMarkup(visibleTasks());
     $('#sort-button').querySelector('span').textContent = sortByPriority ? '优先级' : '日期';
     renderRecords();
-    window.ShixuAgent?.refresh();
+    renderCourses();
   }
   // —— 记录页 ——
   const recordDayOf = ms => toISO(new Date(ms));
@@ -307,7 +339,7 @@
       ? `<textarea class="record-edit" id="record-edit-input" rows="3" maxlength="2000" aria-label="编辑记录">${safe(entry.content)}</textarea>
         <div class="record-actions"><button type="button" class="record-action primary" data-record-action="save-edit">保存</button><button type="button" class="record-action" data-record-action="cancel-edit">取消</button></div>`
       : `<div class="record-main" data-record-action="toggle-expand" role="button" tabindex="0" aria-expanded="${expanded}">
-          <span class="record-meta"><span class="record-time">${safe(recordDayLabel(recordDayOf(entry.createdAt)))} ${safe(recordClock(entry.createdAt))}</span>${entry.source === 'agent' ? '<span class="record-source">Agent</span>' : ''}</span>
+          <span class="record-meta"><span class="record-time">${safe(recordDayLabel(recordDayOf(entry.createdAt)))} ${safe(recordClock(entry.createdAt))}</span></span>
           <span class="record-content${expanded ? ' expanded' : ''}">${safe(entry.content).replace(/\n/g, '<br>')}</span>
         </div>
         <div class="record-actions"><button type="button" class="record-action" data-record-action="edit">编辑</button><button type="button" class="record-action${pendingDelete ? ' danger' : ''}" data-record-action="delete">${pendingDelete ? '确认删除？' : '删除'}</button></div>`;
@@ -328,6 +360,78 @@
     $('#records-count').textContent = records.length;
     $('#records-date-label').textContent = `今天 · ${weekdays[today.getDay()]}`;
     $$('#record-day-switch .chip').forEach(chip => chip.classList.toggle('active', chip.dataset.recordDay === recordDayFilter));
+  }
+  // —— 课表页（参考 zhengfang-apk ScheduleScreen 语义还原）——
+  let courseSearch = '';
+  const COURSE_COLORS = ['#3c5c46', '#5c6bc0', '#c07a3c', '#8a5fa8', '#3c8a9e', '#a8543c', '#6b8a3c', '#7a4a6b'];
+  function courseColor(id) {
+    let hash = 0;
+    for (let i = 0; i < String(id).length; i++) hash = ((hash << 5) - hash + String(id).charCodeAt(i)) | 0;
+    return COURSE_COLORS[Math.abs(hash) % COURSE_COLORS.length];
+  }
+  function courseCellMarkup(course) {
+    const teacher = course.teacher || '老师待定';
+    const room = course.location || '';
+    return `<div class="course-chip" data-course-id="${safe(course.id)}" style="--course-color:${courseColor(course.id)}">
+      <span class="course-chip-title">${safe(course.title)}</span>
+      <span class="course-chip-teacher">${safe(teacher)}</span>
+      ${room ? `<span class="course-chip-meta">${safe(room)}</span>` : ''}
+      <button class="course-chip-delete" data-course-action="delete" aria-label="删除课程「${safe(course.title)}」">×</button>
+    </div>`;
+  }
+  /**
+   * 周网格课表渲染（zhengfang-apk TimetableLayout 语义 1:1 移植，渲染逻辑在
+   * timetable-render.js 单点维护——app.js 与桌面预览页共用同一函数）。
+   */
+  function renderCourses() {
+    if (!$('#course-grid')) return;
+    // 从本周课程推导节次→时间映射（同一节次取最早 startTime~最晚 endTime）
+    const periodTimeMap = {};
+    for (const c of courses) {
+      if (c.period > 0 && c.startTime) {
+        if (!periodTimeMap[c.period] || c.startTime < periodTimeMap[c.period].start) {
+          periodTimeMap[c.period] = {start: c.startTime, end: c.endTime || ''};
+        }
+      }
+    }
+    const result = window.ShixuTimetable.renderTimetableGrid(courses, courseWeek, {
+      searchCourses: keyword => window.ShixuCourses.searchCourses(courses, courseSearch),
+      isInWeek: (course, week) => window.ShixuCourses.isInWeek(course, week),
+      escapeHtml: safe,
+      todayISO,
+      periodTimes: period => {
+        const t = periodTimeMap[period];
+        if (!t) return '';
+        return t.end ? `${t.start}-${t.end}` : t.start;
+      }
+    });
+    $('#course-grid').innerHTML = result.html;
+    // 重叠组展开列表：点按"N 门重叠"后在网格下方展开（避免 alert 阻断 WebView）。
+    const conflictHtml = (() => {
+      if (!expandedConflictGroupId) return '';
+      const groupCourses = result.overlapGroups
+        .filter(g => g.courses[0].id === expandedConflictGroupId)
+        .flatMap(g => g.courses);
+      if (!groupCourses.length) return '';
+      const rows = groupCourses.map(c =>
+        `<div class="conflict-list-item"><strong>${safe(c.title)}</strong><span>${c.period}-${c.endPeriod || c.period}节${c.teacher ? ' · ' + safe(c.teacher) : ''}${c.location ? ' · ' + safe(c.location) : ''}</span></div>`
+      ).join('');
+      return `<section class="conflict-list"><div class="conflict-list-head">${groupCourses.length} 门重叠课程（再点按收起）</div>${rows}</section>`;
+    })();
+    $('#course-grid').innerHTML = result.html + conflictHtml;
+    $('#course-summary').textContent = `本周 ${result.weeklyCount} 门 · 共 ${courses.length} 门课程`;
+    $('#courses-count').textContent = courses.length;
+    // 周标签：有学期锚点时显示日期范围（第 N 周 09-07~09-13），否则只显示周数
+    const weekLabel = termStartISO
+      ? (() => {
+          const start = addDays(termStartISO, (courseWeek - 1) * 7);
+          const end = addDays(start, 6);
+          const fmt = iso => iso.slice(5).replace('-', '/');
+          return `第 ${courseWeek} 周 · ${fmt(start)}~${fmt(end)}`;
+        })()
+      : `第 ${courseWeek} 周`;
+    $('#course-week-label').textContent = weekLabel;
+    $('#courses-import-btn').hidden = view !== 'courses';
   }
   function openModal(task = null) {
     editingId = task?.id || null;
@@ -394,8 +498,37 @@
   }
 
   $$('.nav-item, .mobile-nav-item').forEach(button => button.addEventListener('click', () => setView(button.dataset.view)));
-  $('#agent-open-btn').addEventListener('click', () => setView('agent'));
-  $('#agent-back-btn').addEventListener('click', () => setView('today'));
+  // 更多菜单（顶栏"···"）：导入/导出/课表 ICS/搜索，替代分散的顶栏按钮。
+  function closeMoreMenu() {
+    const menu = $('#more-menu');
+    const btn = $('#more-btn');
+    if (menu) menu.hidden = true;
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+  $('#more-btn').addEventListener('click', event => {
+    event.stopPropagation();
+    const menu = $('#more-menu');
+    const open = menu.hidden;
+    menu.hidden = !open;
+    $('#more-btn').setAttribute('aria-expanded', String(open));
+  });
+  document.addEventListener('click', event => {
+    if (!event.target.closest('#more-menu') && !event.target.closest('#more-btn')) closeMoreMenu();
+  });
+  $('#more-menu').addEventListener('click', event => {
+    const item = event.target.closest('[data-more-action]');
+    if (!item) return;
+    closeMoreMenu();
+    const action = item.dataset.moreAction;
+    if (action === 'import') $('#import-file').click();
+    else if (action === 'export') exportTasksJson();
+    else if (action === 'course-export') $('#course-export-btn').click();
+    else if (action === 'search') {
+      const wrap = $('#search-wrap');
+      wrap.hidden = false;
+      $('#search-input').focus();
+    }
+  });
   $$('.chip[data-filter]').forEach(chip => chip.addEventListener('click', () => { activeFilter = chip.dataset.filter; render(); }));
   $$('.status-tab').forEach(tab => tab.addEventListener('click', () => { listStatus = tab.dataset.listStatus; render(); }));
   $('#week-days').addEventListener('click', event => {
@@ -473,6 +606,108 @@
     renderRecords(); showToast(truncated ? `记录最多 ${window.ShixuRecords.MAX_LENGTH} 字，已截断保存` : '已记下');
   });
   $('#record-search').addEventListener('input', event => { recordSearch = event.target.value; renderRecords(); });
+  $('#course-search').addEventListener('input', event => { courseSearch = event.target.value; renderCourses(); });
+  $('#course-week-prev').addEventListener('click', () => { courseWeek = Math.max(1, courseWeek - 1); renderCourses(); });
+  $('#course-week-next').addEventListener('click', () => { courseWeek = Math.min(25, courseWeek + 1); renderCourses(); });
+  $('#course-week-today').addEventListener('click', () => { courseWeek = termWeek; renderCourses(); });
+  $('#courses-import-btn').addEventListener('click', () => {
+    if (window.ShixuCourseNative && typeof window.ShixuCourseNative.openCourseImport === 'function') window.ShixuCourseNative.openCourseImport();
+    else $('#import-file').click();
+  });
+  $('#course-export-btn').addEventListener('click', () => {
+    // ICS 日历导出（开源社区通用适配器：导入系统日历，无需同步后端）
+    const ics = window.ShixuCourseImport.coursesToIcs(courses, {termStartISO, totalWeeks: termTotalWeeks});
+    const blob = new Blob([ics], {type: 'text/calendar'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `课表_${todayISO}.ics`; a.click();
+    URL.revokeObjectURL(url);
+    showToast('课表已导出为日历文件');
+  });
+  $('#course-detail').addEventListener('click', event => {
+    const action = event.target.closest('[data-course-detail-action]')?.dataset.courseDetailAction;
+    if (action === 'close') { closeCourseDetail(); return; }
+    if (action === 'delete') {
+      const id = $('#course-detail').querySelector('.course-detail-delete')?.dataset.courseId;
+      // 删除按钮当前绑定的是打开时的课程——直接用打开的详情数据
+      const course = courses.find(c => c.title && c.id === currentDetailCourseId);
+      if (!course) { closeCourseDetail(); return; }
+      if (!window.confirm(`删除课程「${course.title}」？对应的提醒任务可稍后在清单里删除。`)) return;
+      saveCourses(window.ShixuCourses.deleteCourse(courses, course.id));
+      closeCourseDetail();
+      render();
+      showToast('课程已从课表删除');
+    }
+  });
+  $('#course-detail-backdrop').addEventListener('click', closeCourseDetail);
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('#course-detail').hidden) closeCourseDetail(); });
+  $('#course-grid').addEventListener('click', event => {
+    const target = event.target.closest('[data-course-action]');
+    if (target) {
+      const card = event.target.closest('[data-course-id]');
+      if (!card) return;
+      if (target.dataset.courseAction === 'delete') {
+        const id = card.dataset.courseId;
+        const course = courses.find(c => c.id === id);
+        if (!course) return;
+        if (!window.confirm(`删除课程「${course.title}」？对应的提醒任务可稍后在清单里删除。`)) return;
+        saveCourses(window.ShixuCourses.deleteCourse(courses, id));
+        closeCourseDetail();
+        render();
+        showToast('课程已从课表删除');
+      }
+      return;
+    }
+    // 重叠课程组：点按在网格下方展开组内课程列表（避免 window.alert 阻断 WebView）。
+    // 单人课程也带 data-course-group（等于自身 id），必须落到下方详情分支，不能提前 return。
+    const chip = event.target.closest('[data-course-group]');
+    if (chip) {
+      const groupIds = String(chip.dataset.courseGroup || '').split(',').filter(Boolean);
+      if (groupIds.length >= 2) {
+        if (expandedConflictGroupId === groupIds[0]) { expandedConflictGroupId = null; }
+        else { expandedConflictGroupId = groupIds[0]; }
+        renderCourses();
+        return;
+      }
+    }
+    // 普通课程芯片：点按打开详情。
+    const courseChip = event.target.closest('.course-chip[data-course-id]');
+    if (!courseChip) return;
+    const course = courses.find(c => c.id === courseChip.dataset.courseId);
+    if (course) openCourseDetail(course);
+  });
+
+  // 课程详情视图：全字段展示 + 删除入口。
+  function openCourseDetail(course) {
+    const detail = $('#course-detail');
+    if (!detail) return;
+    currentDetailCourseId = course.id;
+    const rows = [
+      ['课程', course.title],
+      ['教师', course.teacher || '待定'],
+      ['地点', course.location || '待定'],
+      ['星期', course.weekday >= 1 && course.weekday <= 7 ? weekdays[course.weekday] : '未标注'],
+      ['时间', course.startTime ? `${course.startTime}${course.endTime ? '-' + course.endTime : ''}` : '未标注'],
+      ['节次', course.period > 0 ? `${course.period}-${course.endPeriod || course.period} 节` : '未标注'],
+      ['周次', course.weeks || '全周']
+    ];
+    detail.innerHTML = `
+      <div class="course-detail-head">
+        <strong>课程详情</strong>
+        <button type="button" class="course-detail-close" data-course-detail-action="close" aria-label="关闭">×</button>
+      </div>
+      <dl class="course-detail-rows">${rows.map(([k, v]) =>
+        `<div><dt>${safe(k)}</dt><dd>${safe(v)}</dd></div>`).join('')}</dl>
+      <button type="button" class="course-detail-delete" data-course-detail-action="delete">删除课程</button>`;
+    detail.hidden = false;
+    $('#course-detail-backdrop').hidden = false;
+  }
+  function closeCourseDetail() {
+    const detail = $('#course-detail');
+    if (detail) detail.hidden = true;
+    const backdrop = $('#course-detail-backdrop');
+    if (backdrop) backdrop.hidden = true;
+  }
   $('#record-day-switch').addEventListener('click', event => {
     const chip = event.target.closest('[data-record-day]');
     if (!chip) return;
@@ -512,17 +747,7 @@
       renderRecords(); showToast('记录已删除');
     }
   });
-  $('#export-btn').addEventListener('click', () => {
-    const payload = {
-      app: '拾序', schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(),
-      tasks, records, memory: localStorage.getItem(AGENT_MEMORY_KEY) || ''
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'});
-    const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `拾序清单-${todayISO}.json`; link.click(); URL.revokeObjectURL(link.href);
-    showToast('清单已导出为 JSON 文件');
-  });
   const importFile = $('#import-file');
-  $('#import-btn').addEventListener('click', () => importFile.click());
   importFile.addEventListener('change', async () => {
     const file = importFile.files?.[0];
     if (!file) return;
@@ -572,6 +797,144 @@
   });
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && !modal.hidden) closeModal(); });
 
+  // 课表导入桥：Android CourseImportActivity 提取的课表 HTML 由此进入解析与合并。
+  window.ShixuCourseBridge = {
+    importHtml(html) { return importCourseHtml(String(html || '')); }
+  };
+
+  // 调试日志：Android 壳内写入 logcat（ShixuDebugNative），浏览器里退化为 console。
+  function dbg(message) {
+    const text = String(message);
+    try { window.ShixuDebugNative?.log?.(text); } catch (_) {}
+    try { console?.log?.('[Shixu]', text); } catch (_) {}
+  }
+
+  function importCourseHtml(html) {
+    dbg(`importCourseHtml invoked, htmlLength=${String(html || '').length}`);
+    if (!html) { showToast('没有收到课表内容'); return {added:0, updated:0, skipped:0}; }
+    const parsed = window.ShixuCourseImport.parseCourseHtml(html);
+    dbg(`parsed=${parsed.length} ${parsed.slice(0, 3).map(c => `${c.title}@w${c.weekday}`).join(',')}`);
+    if (!parsed.length) { showToast('没有解析到课程，请确认已打开课表页'); return {added:0, updated:0, skipped:0}; }
+    // 课程先入课程表（ShixuCourses.createCourse 规范字段），再生成周期提醒任务。
+    // id 用内容哈希（stableCourseId）而非随机 UUID：同一课表重复导入会落到同一条记录，
+    // mergeCourses 按 id 合并为更新而不是追加，杜绝"2 门重叠"这类重复记录。
+    const courseEntries = parsed.map(raw => {
+      const course = window.ShixuCourses.createCourse(raw);
+      if (course) course.id = window.ShixuCourseImport.stableCourseId(course);
+      return course;
+    }).filter(Boolean);
+    if (!courseEntries.length) { showToast('课表解析结果为空'); return {added:0, updated:0, skipped:0}; }
+    // 校验预览（晴课表模式）：导入前展示统计 + 问题清单，让用户确认再提交。
+    const report = validateCourseEntries(courseEntries);
+    if (!window.confirm(formatImportPreview(report))) {
+      dbg('import cancelled by user');
+      return {added:0, updated:0, skipped:0};
+    }
+    // 学期当前周：优先从教务系统页面文本提取（"第 N 周" / "共 N 周"），提取不到由用户确认。
+    const weekMatch = String(html).match(/第\s*(\d+)\s*周/);
+    const suggestedWeek = weekMatch ? Number(weekMatch[1]) : 0;
+    const input = window.prompt(
+      `当前是学期第几周？（用于过滤课程：单双周课只在对应周显示）`,
+      suggestedWeek ? String(suggestedWeek) : (termWeek || '')
+    );
+    if (input === null) { dbg('import cancelled by user'); return {added:0, updated:0, skipped:0}; }
+    const confirmedWeek = Number(input);
+    if (!(confirmedWeek >= 1 && confirmedWeek <= 25)) {
+      showToast('周次无效，已取消导入');
+      return {added:0, updated:0, skipped:0};
+    }
+    termWeek = confirmedWeek;
+    try { localStorage.setItem(COURSE_WEEK_KEY, JSON.stringify(termWeek)); } catch (_) {}
+    courseWeek = termWeek;
+    // 学期锚点：页面文本提取总周数（"共 N 周"），起始日期由用户确认（学期第 1 周周一）。
+    const totalMatch = String(html).match(/共\s*(\d+)\s*周/);
+    if (totalMatch) termTotalWeeks = Math.min(25, Math.max(1, Number(totalMatch[1])));
+    const termStartInput = window.prompt(
+      `学期第 1 周周一是哪天？（用于导出日历和周标签日期范围，格式 2026-09-07）`,
+      termStartISO || ''
+    );
+    if (termStartInput !== null && /^\d{4}-\d{2}-\d{2}$/.test(termStartInput.trim())) {
+      termStartISO = termStartInput.trim();
+      try {
+        localStorage.setItem(TERM_START_KEY, JSON.stringify(termStartISO));
+        localStorage.setItem(TERM_WEEKS_KEY, JSON.stringify(termTotalWeeks));
+      } catch (_) {}
+    }
+    dbg(`termWeek=${termWeek} (source=${suggestedWeek ? 'page' : 'prompt'})`);
+    const courseMerge = window.ShixuCourses.mergeCourses(courses, courseEntries);
+    // 清理旧变体记录：同标题+教师+地点但星期不同的本地记录（如体育曾误存周三），
+    // 以新导入记录为准，避免"N 门重叠"假重叠。
+    // normalizeCourses 再按内容去重一遍：旧版本随机 id 留下的同内容副本在这里折叠。
+    const incomingKey = new Set(courseEntries.map(c => `${c.title}|${c.teacher}|${c.location}`));
+    const prunedCourses = window.ShixuCourses.normalizeCourses(courseMerge.courses.filter(c =>
+      !incomingKey.has(`${c.title}|${c.teacher}|${c.location}`) ||
+      courseEntries.some(n => n.title === c.title && n.weekday === c.weekday)
+    ));
+    saveCourses(prunedCourses);
+    // 重新导入前清理旧课程提醒任务：旧任务按稳定课程 id 标记（source:'course-import'），
+    // 课程字段修正后 id 会变，旧任务（如体育误排在周三）会残留并污染"今天/日程"页——
+    // 先移除全部课程任务，再按新课程全量重建（任务 id 稳定，重复导入自动跳过）。
+    const keptTasks = tasks.filter(task => task.source !== 'course-import');
+    const reminderTasks = window.ShixuCourseImport.coursesToTasks(prunedCourses, todayISO);
+    const taskMerge = mergeImportedTasks(keptTasks, reminderTasks);
+    saveTasks(taskMerge.tasks);
+    render();
+    showToast(`课表导入完成：课程新增 ${courseMerge.added} / 提醒任务新增 ${taskMerge.added}`);
+    return {courses: courseMerge, tasks: taskMerge};
+  }
+
+  // 导入校验：字段完整性 + 冲突检测（晴课表模式的核心环节）。
+  function validateCourseEntries(entries) {
+    const issues = [];
+    const withWeekday = entries.filter(c => c.weekday >= 1 && c.weekday <= 7);
+    for (const course of entries) {
+      if (!course.teacher) issues.push({type: 'missing-teacher', course});
+      if (!course.location) issues.push({type: 'missing-location', course});
+    }
+    // 导入时冲突检测：同星期 + 节次区间相交 = 冲突（导入不拒绝但要提示）
+    const conflicts = [];
+    for (let day = 1; day <= 7; day++) {
+      const dayCourses = withWeekday.filter(c => c.weekday === day && c.period > 0)
+        .sort((a, b) => a.period - b.period);
+      for (let i = 0; i < dayCourses.length; i++) {
+        for (let j = i + 1; j < dayCourses.length; j++) {
+          const a = dayCourses[i], b = dayCourses[j];
+          if (b.period > (a.endPeriod || a.period)) break; // 已排序，提前退出
+          conflicts.push([a, b]);
+        }
+      }
+    }
+    return {total: entries.length, withWeekday: withWeekday.length, issues, conflicts};
+  }
+
+  function formatImportPreview(report) {
+    const lines = [
+      `解析到 ${report.total} 门课程（${report.withWeekday} 门有固定星期）`,
+      ''
+    ];
+    if (report.issues.length) {
+      lines.push(`⚠ 字段缺失 ${report.issues.length} 项：`);
+      for (const issue of report.issues.slice(0, 5)) {
+        const what = issue.type === 'missing-teacher' ? '缺教师' : '缺地点';
+        lines.push(`  · ${issue.course.title}（${what}）`);
+      }
+      if (report.issues.length > 5) lines.push(`  …还有 ${report.issues.length - 5} 项`);
+      lines.push('');
+    }
+    if (report.conflicts.length) {
+      lines.push(`⚠ 时间冲突 ${report.conflicts.length} 组：`);
+      for (const [a, b] of report.conflicts.slice(0, 5)) {
+        lines.push(`  · ${a.title} 与 ${b.title}（周${a.weekday} 第${a.period}-${a.endPeriod}节）`);
+      }
+      if (report.conflicts.length > 5) lines.push(`  …还有 ${report.conflicts.length - 5} 组`);
+      lines.push('');
+    }
+    lines.push('确认导入？（合并不覆盖，已有课程保留）');
+    return lines.join('\n');
+  }
+
+  // AppFunctions 桥接层：原生任务桥（原 AgentBridge 的角色）经此读写任务。
+  // 每个方法接收参数对象和 callbackId，执行后通过 window.ShixuAppFunctionNative 回传 JSON。
   window.ShixuAgentBridge = {
     getTasks: () => tasks.map(task => ({...task})),
     getToday: () => todayISO,
@@ -588,7 +951,7 @@
       if (!item.title) return false;
       tasks = [item, ...tasks];
       if (!saveTasks()) return false;
-      render(); showToast('已由 Agent 加入清单'); return item;
+      render(); return item;
     },
     updateTask(id, updates) {
       const existing = tasks.find(task => task.id === id);
@@ -603,17 +966,165 @@
       };
       tasks = tasks.map(task => task.id === id ? next : task);
       if (!saveTasks()) return false;
-      render(); showToast('已由 Agent 更新任务'); return next;
+      render(); return next;
     },
     deleteTask(id) {
       const existing = tasks.find(task => task.id === id);
       if (!existing) return false;
       tasks = tasks.filter(task => task.id !== id);
       if (!saveTasks()) return false;
-      render(); showToast('已由 Agent 删除任务'); return {...existing};
+      render(); return {...existing};
     },
     toggleTask: id => toggleTask(id),
     showToast: message => showToast(message)
+  };
+  // ── AppFunctions 桥接层 ──────────────────────────────────────
+  // 由 Android 原生层（TaskBridge）通过 evaluateJavascript 调用。
+  // 每个方法接收参数对象和 callbackId，执行后通过 window.ShixuAppFunctionNative 回传 JSON 结果。
+  // 浏览器环境下（ShixuAppFunctionNative 不存在）静默返回，App 内功能不受影响。
+  window.ShixuAppFunctionBridge = {
+    createTask(params, callbackId) {
+      const item = bridge.addTask({
+        title: String(params.title || '').slice(0, 120),
+        date: /^\d{4}-\d{2}-\d{2}$/.test(params.date || '') ? params.date : null,
+        time: /^\d{2}:\d{2}$/.test(params.time || '') ? params.time : '',
+        category: ['工作', '生活', '学习'].includes(params.category) ? params.category : '生活',
+        priority: ['high', 'medium', 'low'].includes(params.priority) ? params.priority : 'medium'
+      });
+      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(
+        item ? {success:true,message:`已创建「${item.title}」`,taskId:item.id,taskTitle:item.title}
+             : {success:false,message:'创建失败（存储空间不足或标题为空）'}
+      ));
+    },
+    completeTask(params, callbackId) {
+      const query = String(params.query || '').trim();
+      if (query.length < 2) { window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false,message:'关键词至少 2 个字符'})); return; }
+      const tasks = bridge.getTasks();
+      const candidates = tasks.filter(t => t.title.toLowerCase().includes(query.toLowerCase()));
+      const eligible = candidates.filter(t => !t.done);
+      if (eligible.length === 1) {
+        bridge.toggleTask(eligible[0].id);
+        window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:true,message:`已完成「${eligible[0].title}」`,taskId:eligible[0].id,taskTitle:eligible[0].title}));
+      } else if (eligible.length > 1) {
+        const titles = eligible.map((t, i) => `${i + 1}.「${t.title}」`).join('、');
+        window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false,message:`找到 ${eligible.length} 项匹配，请用更具体的关键词：${titles}`}));
+      } else {
+        window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false,message:candidates.length ? '该任务已完成' : `未找到匹配「${query}」的任务`}));
+      }
+    },
+    reopenTask(params, callbackId) {
+      const query = String(params.query || '').trim();
+      if (query.length < 2) { window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false,message:'关键词至少 2 个字符'})); return; }
+      const tasks = bridge.getTasks();
+      const candidates = tasks.filter(t => t.title.toLowerCase().includes(query.toLowerCase()));
+      const eligible = candidates.filter(t => t.done);
+      if (eligible.length === 1) {
+        bridge.toggleTask(eligible[0].id);
+        window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:true,message:`已恢复「${eligible[0].title}」`,taskId:eligible[0].id,taskTitle:eligible[0].title}));
+      } else if (eligible.length > 1) {
+        const titles = eligible.map((t, i) => `${i + 1}.「${t.title}」`).join('、');
+        window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false,message:`找到 ${eligible.length} 项匹配，请用更具体的关键词：${titles}`}));
+      } else {
+        window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false,message:candidates.length ? '该任务已是待办状态' : `未找到匹配「${query}」的任务`}));
+      }
+    },
+    postponeTask(params, callbackId) {
+      const query = String(params.query || '').trim();
+      if (query.length < 2) { window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false,message:'关键词至少 2 个字符'})); return; }
+      const tasks = bridge.getTasks();
+      const candidates = tasks.filter(t => t.title.toLowerCase().includes(query.toLowerCase()));
+      const target = candidates.find(t => !t.done && t.date < bridge.getToday());
+      if (target) {
+        bridge.updateTask(target.id, {date: bridge.getToday()});
+        window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:true,message:`已将「${target.title}」顺延到今天`,taskId:target.id,taskTitle:target.title}));
+      } else {
+        window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false,message:candidates.length ? '该任务没有逾期，无需顺延' : `未找到匹配「${query}」的任务`}));
+      }
+    },
+    updateTask(params, callbackId) {
+      const query = String(params.query || '').trim();
+      if (query.length < 2 || !/^\d{4}-\d{2}-\d{2}$/.test(params.date || '')) {
+        window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false,message:'关键词至少 2 个字符且日期格式为 YYYY-MM-DD'}));
+        return;
+      }
+      const tasks = bridge.getTasks();
+      const candidates = tasks.filter(t => t.title.toLowerCase().includes(query.toLowerCase()));
+      const target = candidates.find(t => t.title.toLowerCase() === query.toLowerCase()) || candidates[0];
+      if (!target) { window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false,message:`未找到匹配「${query}」的任务`})); return; }
+      bridge.updateTask(target.id, {date: params.date, ...(params.time ? {time: params.time} : {})});
+      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:true,message:`已将「${target.title}」改到 ${params.date}${params.time ? ' ' + params.time : ''}`,taskId:target.id,taskTitle:target.title}));
+    },
+    deleteTask(params, callbackId) {
+      const query = String(params.query || '').trim();
+      if (query.length < 2) { window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false,message:'关键词至少 2 个字符'})); return; }
+      const tasks = bridge.getTasks();
+      const candidates = tasks.filter(t => t.title.toLowerCase().includes(query.toLowerCase()));
+      if (candidates.length === 1) {
+        const deleted = bridge.deleteTask(candidates[0].id);
+        window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(
+          deleted ? {success:true,message:`已删除「${deleted.title}」`,taskId:candidates[0].id,taskTitle:candidates[0].title}
+                 : {success:false,message:'删除失败（存储空间不足）'}
+        ));
+      } else if (candidates.length > 1) {
+        const titles = candidates.map((t, i) => `${i + 1}.「${t.title}」`).join('、');
+        window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false,message:`找到 ${candidates.length} 项匹配，请用更具体的关键词：${titles}`}));
+      } else {
+        window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false,message:`未找到匹配「${query}」的任务`}));
+      }
+    },
+    searchTasks(params, callbackId) {
+      const query = String(params.query || '').trim().toLocaleLowerCase();
+      if (query.length < 2) { window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify([])); return; }
+      const tasks = bridge.getTasks()
+        .filter(t => `${t.title} ${t.note || ''}`.toLocaleLowerCase().includes(query))
+        .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '99:99').localeCompare(b.time || '99:99'));
+      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(tasks.map(t => ({
+        id: t.id, title: t.title, date: t.date, time: t.time || null,
+        category: t.category, priority: t.priority, done: t.done
+      }))));
+    },
+    listTasks(params, callbackId) {
+      let tasks = bridge.getTasks();
+      if (params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date)) tasks = tasks.filter(t => t.date === params.date);
+      const status = params.status || 'all';
+      if (status === 'pending') tasks = tasks.filter(t => !t.done);
+      else if (status === 'completed') tasks = tasks.filter(t => t.done);
+      tasks.sort((a, b) => a.date.localeCompare(b.date) || (a.time || '99:99').localeCompare(b.time || '99:99'));
+      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(tasks.map(t => ({
+        id: t.id, title: t.title, date: t.date, time: t.time || null,
+        category: t.category, priority: t.priority, done: t.done
+      }))));
+    },
+    getWeekSchedule(params, callbackId) {
+      const today = bridge.getToday();
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(params.startDate || '') ? params.startDate : today;
+      const start = new Date(`${date}T12:00:00`);
+      start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+      const toISO = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+      const weekStart = toISO(start);
+      const weekEnd = (() => { const d = new Date(`${weekStart}T12:00:00`); d.setDate(d.getDate()+6); return toISO(d); })();
+      const tasks = bridge.getTasks()
+        .filter(t => t.date >= weekStart && t.date <= weekEnd)
+        .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '99:99').localeCompare(b.time || '99:99'));
+      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(tasks.map(t => ({
+        id: t.id, title: t.title, date: t.date, time: t.time || null,
+        category: t.category, priority: t.priority, done: t.done
+      }))));
+    },
+    getTodaySummary(params, callbackId) {
+      const todayISO = bridge.getToday();
+      const tasks = bridge.getTasks().filter(t => t.date === todayISO);
+      tasks.sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
+      const completed = tasks.filter(t => t.done).length;
+      const result = {
+        total: tasks.length,
+        completed,
+        pending: tasks.length - completed,
+        completionRate: tasks.length ? Math.round(completed / tasks.length * 100) : 0,
+        tasks: tasks.map(t => ({id: t.id, title: t.title, date: t.date, time: t.time || null, category: t.category, priority: t.priority, done: t.done}))
+      };
+      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(result));
+    }
   };
   // 新版本提示：检测到 waiting worker 时才出现，点击 skipWaiting 后刷新；不做自动刷新。
   function showUpdateHint(registration) {
@@ -628,7 +1139,7 @@
     });
     document.body.appendChild(bar);
   }
-  render();
+  setView('today');
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').then(registration => {
       const offered = () => { if (navigator.serviceWorker.controller) showUpdateHint(registration); };

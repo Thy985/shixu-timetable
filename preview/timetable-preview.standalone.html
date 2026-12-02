@@ -1,0 +1,1321 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>课表导入 · 桌面端到端预览</title>
+  <style>
+:root {
+  --bg: #f7f8f4;
+  --paper: #fff;
+  --ink: #263129;
+  --muted: #879188;
+  --muted-2: #a5ada5;
+  --line: #e8ede6;
+  --green: #39785b;
+  --green-dark: #285c43;
+  --green-soft: #e8f1e9;
+  --shadow: 0 12px 34px rgba(43, 65, 47, .06);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", sans-serif;
+  color: var(--ink);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: auto; background: var(--bg); }
+button, input, textarea, select { font: inherit; }
+button { color: inherit; }
+.app-shell { min-height: auto; }
+.topbar { position: relative; width: min(100% - 64px, 1080px); min-height: 78px; margin: 0 auto; display: flex; align-items: center; gap: 36px; border-bottom: 1px solid rgba(225, 231, 223, .8); }
+.brand { display: flex; align-items: center; gap: 11px; text-decoration: none; color: var(--ink); flex: none; }
+.brand-mark { height: 38px; width: 38px; border-radius: 13px; background: #dcebb9; display: grid; place-items: center; }
+.brand-mark svg { width: 24px; height: 24px; fill: none; stroke: #37664a; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.brand strong { display: block; font-size: 18px; letter-spacing: 1.5px; }
+.brand small { display: block; margin-top: 2px; font-size: 9px; color: #91988f; letter-spacing: .25px; }
+.primary-nav { display: flex; align-items: center; gap: 6px; height: 100%; }
+.nav-item { min-height: 41px; padding: 0 12px; display: flex; align-items: center; gap: 8px; border: 0; border-radius: 11px; background: transparent; color: #788279; font-size: 12px; cursor: pointer; transition: background .18s, color .18s; }
+.nav-item:hover { background: #f0f3eb; color: var(--ink); }
+.nav-item.active { background: #e8f0e7; color: #305e42; font-weight: 650; }
+.nav-icon { width: 17px; height: 17px; display: grid; place-items: center; flex: none; }
+.nav-icon svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.nav-count { min-width: 20px; padding: 2px 5px; border-radius: 7px; background: #f0f3ed; color: #849084; text-align: center; font-size: 10px; font-variant-numeric: tabular-nums; }
+.nav-item.active .nav-count { background: #dce9d9; color: #446e4d; }
+.top-actions { display: flex; gap: 8px; margin-left: auto; }
+/* —— 顶栏简化：品牌 + 更多菜单（···），仅首页保留顶栏 —— */
+.more-menu { position: absolute; top: calc(100% + 8px); right: 0; z-index: 50; min-width: 168px; padding: 6px; border: 1px solid var(--line); border-radius: 13px; background: #fff; box-shadow: 0 14px 40px rgba(30, 48, 34, .14); }
+.more-menu[hidden] { display: none; }
+.more-menu button { display: block; width: 100%; padding: 9px 12px; border: 0; border-radius: 9px; background: transparent; color: #4c5a4f; font-family: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.more-menu button:hover { background: #f1f5ec; }
+.icon-button { width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid #e5eae2; border-radius: 12px; background: #fbfcf8; color: #778278; cursor: pointer; transition: background .18s, color .18s, border-color .18s; }
+.icon-button:hover { background: #edf2e9; color: var(--green); border-color: #dbe5d7; }
+.icon-button svg, .search-wrap svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.search-wrap { width: min(calc(100% - 64px), 760px); height: 44px; margin: 13px auto -1px; padding: 0 12px; display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 12px; background: white; color: #9aa39a; }
+.search-wrap[hidden] { display: none; }
+.search-wrap input { flex: 1; min-width: 0; border: 0; outline: 0; color: var(--ink); background: transparent; font-size: 13px; }
+.search-wrap button { border: 0; background: none; color: #879087; font-size: 21px; cursor: pointer; }
+.main-content { width: min(100% - 64px, 1080px); min-height: calc(auto - 78px); margin: 0 auto; padding: 37px 0 26px; }
+.content-layout { width: min(100%, 760px); margin: 0 auto; }
+.task-column { min-width: 0; }
+.welcome-line { min-height: 15px; display: flex; align-items: center; }
+.eyebrow { color: #879188; font-size: 11px; letter-spacing: .35px; }
+.heading-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 9px; }
+.heading-row h1 { margin: 0; color: #263129; font-size: 32px; letter-spacing: -1.1px; font-weight: 720; line-height: 1.3; }
+.page-subtitle { margin: 4px 0 0; color: #919990; font-size: 12px; }
+.add-button { height: 42px; padding: 0 15px; display: flex; align-items: center; gap: 7px; border: 0; border-radius: 12px; background: var(--green); color: white; font-size: 12px; font-weight: 600; cursor: pointer; box-shadow: 0 6px 15px #39785b25; transition: transform .18s, background .18s; }
+.add-button:hover, .save-button:hover { transform: translateY(-1px); background: var(--green-dark); }
+.plus { font-size: 20px; line-height: 1; font-weight: 300; }
+.progress-card { position: relative; min-height: 102px; margin-top: 21px; padding: 17px 19px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; overflow: hidden; border-radius: 17px; background: #eaf1e4; }
+.progress-copy { position: relative; z-index: 1; min-width: 0; }
+.progress-label { display: flex; align-items: center; gap: 8px; color: #55745a; font-size: 11px; font-weight: 600; }
+.progress-icon { width: 21px; height: 21px; display: grid; place-items: center; border-radius: 7px; background: #d9e8d0; }
+.progress-icon svg { width: 13px; height: 13px; fill: none; stroke: #4c7958; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.progress-numbers { margin: 8px 0 0 29px; display: flex; align-items: baseline; gap: 10px; }
+.progress-numbers strong { color: #304f39; font-size: 22px; letter-spacing: -.5px; }
+.progress-numbers span { color: #889986; font-size: 10px; }
+.progress-overdue { margin: 4px 0 0 29px; color: #b0734a; font-size: 10px; font-weight: 600; }
+.progress-percent { position: relative; z-index: 1; margin-right: 3px; color: #517b55; font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.progress-track { position: absolute; right: 19px; bottom: 13px; left: 19px; height: 4px; overflow: hidden; border-radius: 10px; background: #d9e5d2; }
+.progress-track span { display: block; width: 0; height: 100%; border-radius: inherit; background: #719c6d; transition: width .35s ease; }
+.list-status-switch { display: flex; gap: 5px; padding: 4px; margin-top: 20px; border: 1px solid #e9eee7; border-radius: 12px; background: #f0f3ed; }
+.list-status-switch[hidden] { display: none; }
+.status-tab { min-height: 35px; flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px; border: 0; border-radius: 9px; background: transparent; color: #879188; font-size: 11px; cursor: pointer; }
+.status-tab.active { background: #fff; color: #3d6748; font-weight: 650; box-shadow: 0 2px 6px rgba(43, 65, 47, .05); }
+.status-tab span { min-width: 19px; padding: 2px 5px; border-radius: 6px; background: #f1f4ef; color: #90998f; font-size: 9px; text-align: center; }
+.status-tab.active span { background: #e8f0e7; color: #527254; }
+.list-toolbar { min-height: 39px; margin: 20px 0 9px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.filter-chips { min-width: 0; display: flex; align-items: center; gap: 5px; overflow-x: auto; scrollbar-width: none; }
+.filter-chips::-webkit-scrollbar { display: none; }
+.chip { padding: 7px 9px; border: 0; border-radius: 9px; background: transparent; color: #8d978d; font-size: 11px; white-space: nowrap; cursor: pointer; }
+.chip.active { background: #e8f0e7; color: #3c6948; font-weight: 650; }
+.chip span { margin-left: 3px; padding: 2px 4px; border-radius: 5px; background: #f8faf5; font-size: 9px; }
+.sort-button { padding: 6px 2px; display: flex; align-items: center; gap: 5px; border: 0; background: transparent; color: #929b92; font-size: 10px; white-space: nowrap; cursor: pointer; }
+.sort-button[hidden] { display: none; }
+.sort-button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.task-group { margin-top: 10px; }
+.group-heading { margin: 15px 4px 7px; display: flex; align-items: center; gap: 8px; color: #9ba49b; font-size: 10px; font-weight: 700; letter-spacing: .7px; }
+.group-heading:after { height: 1px; flex: 1; background: #e8ede6; content: ""; }
+.task-card { margin-bottom: 7px; padding: 13px 12px; display: flex; align-items: flex-start; gap: 11px; border: 1px solid #edf0eb; border-radius: 13px; background: #fff; box-shadow: 0 3px 9px rgba(48, 69, 50, .025); transition: transform .18s, border-color .18s, box-shadow .18s; animation: rise .25s ease both; }
+.task-card:hover { transform: translateY(-1px); border-color: #dbe5d7; box-shadow: 0 7px 16px rgba(48, 69, 50, .06); }
+@keyframes rise { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+.task-check { width: 19px; height: 19px; flex: none; margin-top: 1px; display: grid; place-items: center; border: 1.5px solid #d5ddd4; border-radius: 7px; background: #fff; cursor: pointer; transition: .2s; }
+.task-check:hover { border-color: #78a07a; background: #f3f8ee; }
+.task-check svg { width: 12px; height: 12px; fill: none; stroke: white; stroke-width: 2.6; stroke-linecap: round; opacity: 0; transform: scale(.6); transition: .16s; }
+.task-card.is-done .task-check { border-color: #6f9b73; background: #6f9b73; }
+.task-card.is-done .task-check svg { opacity: 1; transform: scale(1); }
+.task-body { min-width: 0; flex: 1; cursor: pointer; }
+.task-title { margin: 0; color: #344036; font-size: 12px; font-weight: 600; line-height: 1.55; word-break: break-word; }
+.task-note { margin: 3px 0 0; overflow: hidden; color: #9aa29a; font-size: 10px; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+.task-meta { margin-top: 7px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.meta-pill { padding: 3px 6px; display: inline-flex; align-items: center; gap: 4px; border-radius: 5px; background: #f5f7f3; color: #8c958c; font-size: 9px; }
+.meta-pill time { font-variant-numeric: tabular-nums; }
+.meta-pill.category-work { background: #eef3e7; color: #708c58; }
+.meta-pill.category-life { background: #f9f0e5; color: #bf8950; }
+.meta-pill.category-learn { background: #edf0f9; color: #788ab6; }
+.meta-pill.overdue-pill { background: #fdecea; color: #c1544b; font-weight: 600; }
+.priority-pill { display: inline-flex; align-items: center; gap: 3px; color: #bb8751; font-size: 9px; }
+.priority-pill.high { color: #cd816b; }
+.priority-pill.low { color: #99a198; }
+.task-actions { margin-left: 1px; display: flex; align-items: center; }
+.task-icon-button { width: 27px; height: 27px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: #b1b8b0; font-size: 17px; cursor: pointer; opacity: .7; transition: .15s; }
+.task-card:hover .task-icon-button, .task-icon-button:focus-visible { opacity: 1; }
+.task-icon-button:hover { background: #f5f7f2; color: #cb7b6b; }
+.task-postpone { height: 24px; padding: 0 7px; margin-right: 2px; border: 0; border-radius: 7px; background: #fdf2e9; color: #b87948; font-size: 9px; font-weight: 600; cursor: pointer; }
+.task-postpone:hover { background: #f9e5d3; }
+.sw-update { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 60; padding: 8px 14px; border: 0; border-radius: 999px; background: #30503a; color: #f4f7f1; font-family: inherit; font-size: 11px; letter-spacing: .02em; box-shadow: 0 6px 18px rgba(30, 50, 35, .18); cursor: pointer; }
+.task-card.is-done .task-title { color: #a1aaa1; text-decoration: line-through; text-decoration-color: #b8c0b6; }
+.task-card.is-done .task-meta { opacity: .7; }
+.empty-state { margin: 8px 0; padding: 35px 20px; border: 1px dashed #dfe6db; border-radius: 16px; background: #fff; color: #8b958b; text-align: center; }
+.empty-illustration { margin-bottom: 8px; color: #a4bd90; font-size: 27px; }
+.empty-state strong { display: block; color: #4f5e50; font-size: 13px; }
+.empty-state p { margin: 6px 0 0; font-size: 10px; }
+.desktop-footer { width: min(100%, 760px); margin: 26px auto 0; color: #aeb7ac; font-size: 9px; text-align: center; }
+.mobile-nav { display: none; }
+.modal-backdrop { position: fixed; inset: 0; z-index: 20; padding: 18px; display: grid; place-items: center; background: rgba(28, 40, 31, .38); backdrop-filter: blur(3px); }
+.modal-backdrop[hidden] { display: none; }
+.task-modal { width: min(100%, 460px); padding: 24px 27px 22px; border-radius: 20px; background: #fff; box-shadow: 0 24px 70px rgba(30, 48, 34, .22); animation: modal-in .22s ease both; }
+@keyframes modal-in { from { opacity: 0; transform: translateY(8px) scale(.99); } to { opacity: 1; transform: none; } }
+.modal-handle { display: none; }
+.modal-header { margin-bottom: 20px; display: flex; align-items: flex-start; justify-content: space-between; }
+.modal-kicker { color: #96a091; font-size: 9px; letter-spacing: .4px; }
+.modal-header h2 { margin: 4px 0 0; font-size: 21px; letter-spacing: -.4px; }
+.modal-close { width: 32px; height: 32px; border: 0; border-radius: 9px; background: #f4f6f1; color: #859084; font-size: 20px; line-height: 1; cursor: pointer; }
+.field-label { display: block; margin: 13px 0 7px; color: #737f73; font-size: 10px; font-weight: 600; }
+.field-label span { margin-left: 4px; color: #aab2a9; font-weight: 400; }
+.title-input, textarea, .field-grid input, .field-grid select { width: 100%; padding: 11px 12px; border: 1px solid #e7ece5; border-radius: 10px; outline: 0; background: #fbfcf9; color: #364137; font-size: 12px; transition: border .2s, box-shadow .2s; }
+.title-input:focus, textarea:focus, .field-grid input:focus, .field-grid select:focus { border-color: #9fbea0; box-shadow: 0 0 0 3px #eaf2e8; }
+.title-input { font-size: 14px; font-weight: 500; }
+textarea { min-height: 60px; resize: vertical; line-height: 1.6; }
+.field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.field-grid input, .field-grid select { padding: 10px; font-size: 11px; }
+.field-grid select { cursor: pointer; }
+.modal-actions { margin-top: 23px; display: flex; justify-content: flex-end; gap: 9px; }
+.cancel-button, .save-button { height: 42px; padding: 0 16px; border: 0; border-radius: 10px; font-size: 11px; font-weight: 600; cursor: pointer; }
+.cancel-button { background: #f4f6f2; color: #7e887c; }
+.save-button { min-width: 115px; display: flex; align-items: center; justify-content: space-between; gap: 15px; background: var(--green); color: #fff; transition: .18s; }
+.save-button span:last-child { font-size: 16px; }
+.toast { position: fixed; z-index: 30; right: 16px; bottom: 22px; left: 16px; width: fit-content; max-width: calc(100% - 32px); margin: auto; padding: 10px 16px; border-radius: 10px; background: #2d3c30; color: white; font-size: 11px; box-shadow: 0 8px 24px #23352825; opacity: 0; pointer-events: none; transform: translateY(12px); transition: .22s; }
+.toast.show { opacity: 1; transform: translateY(0); }
+:focus-visible { outline: 2px solid #77a176; outline-offset: 2px; }
+
+@media (max-width: 760px) {
+  .topbar { width: min(100% - 36px, 620px); min-height: 62px; gap: 16px; }
+  /* 移动端（真机）：品牌 + 更多菜单，去掉桌面导航 */
+  .brand small { display: none; }
+  .more-menu { top: calc(100% + 6px); }
+  .brand { gap: 8px; }
+  .brand-mark { width: 31px; height: 31px; border-radius: 10px; }
+  .brand-mark svg { width: 20px; height: 20px; }
+  .brand strong { font-size: 15px; }
+  .brand small { display: none; }
+  .desktop-nav { display: none; }
+  .top-actions { gap: 6px; }
+  .icon-button { width: 35px; height: 35px; border-radius: 11px; }
+  .main-content { width: min(100% - 36px, 620px); min-height: calc(auto - 62px); padding: 20px 0 calc(105px + env(safe-area-inset-bottom)); }
+  .content-layout { width: 100%; }
+  .heading-row h1 { font-size: 29px; }
+  .page-subtitle { font-size: 10px; }
+  .add-button { height: 38px; padding: 0 12px; border-radius: 11px; font-size: 10px; }
+  .add-button .plus { font-size: 18px; }
+  .progress-card { min-height: 94px; margin-top: 17px; padding: 14px 15px 19px; border-radius: 15px; }
+  .progress-numbers { margin-left: 28px; gap: 8px; }
+  .progress-numbers strong { font-size: 20px; }
+  .progress-numbers span { max-width: 210px; font-size: 9px; }
+  .progress-percent { font-size: 18px; }
+  .progress-track { right: 15px; bottom: 11px; left: 15px; }
+  .list-status-switch { margin-top: 15px; }
+  .list-toolbar { margin: 16px 0 8px; }
+  .chip { padding: 7px 8px; font-size: 10px; }
+  .sort-button { font-size: 9px; }
+  .task-card { padding: 12px 10px; gap: 9px; border-radius: 12px; }
+  .task-title { font-size: 11px; }
+  .task-note { font-size: 9px; }
+  .task-meta { margin-top: 6px; gap: 5px; }
+  .meta-pill, .priority-pill { font-size: 8px; }
+  .task-icon-button { width: 26px; height: 26px; opacity: 1; }
+  .group-heading { margin: 13px 3px 6px; font-size: 9px; }
+  .desktop-footer { display: none; }
+  .mobile-nav { position: fixed; z-index: 10; right: 0; bottom: 0; left: 0; min-height: calc(66px + env(safe-area-inset-bottom)); padding: 6px 14px calc(6px + env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: space-around; border-top: 1px solid #e8ece5; background: rgba(251, 252, 248, .96); box-shadow: 0 -8px 24px rgba(43, 65, 47, .035); backdrop-filter: blur(12px); }
+  .mobile-nav-item { min-width: 58px; height: 48px; padding: 4px 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; border-radius: 11px; background: transparent; color: #919b91; font-size: 9px; cursor: pointer; }
+  .mobile-nav-item svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .mobile-nav-item.active { color: #39785b; font-weight: 650; }
+  .mobile-add { width: 43px; height: 43px; margin-left: 2px; display: grid; place-items: center; border: 0; border-radius: 14px; background: #39785b; color: #fff; font-size: 25px; font-weight: 300; line-height: 1; box-shadow: 0 5px 14px #39785b35; cursor: pointer; }
+  .toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .task-modal { align-self: end; max-height: calc(auto - 24px); overflow-y: auto; padding: 10px 20px calc(18px + env(safe-area-inset-bottom)); border-radius: 21px 21px 12px 12px; }
+  .modal-handle { width: 37px; height: 4px; margin: 0 auto 14px; display: block; border-radius: 9px; background: #dfe5dd; }
+  .modal-header { margin-bottom: 15px; }
+  .modal-header h2 { font-size: 19px; }
+  .field-label { margin-top: 11px; }
+  .modal-actions { margin-top: 18px; }
+}
+@media (max-width: 760px) {
+  /* 顶栏仅首页显示：其余页面全屏沉浸，不占屏幕高度 */
+  body:not(.view-today) .topbar { display: none; }
+  body:not(.view-today) .main-content { padding-top: 10px; }
+}
+@media (max-width: 380px) {
+  .topbar { width: calc(100% - 28px); }
+  .main-content { width: calc(100% - 28px); }
+  .heading-row h1 { font-size: 27px; }
+  .progress-numbers span { max-width: 142px; }
+  .sort-button span { display: none; }
+  .filter-chips { gap: 2px; }
+  .chip { padding: 7px 6px; }
+  .week-planner { padding-left: 8px; padding-right: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}
+/* 记录页：低成本捕获，沿用现有卡片风格 */
+.records-page { padding: 18px 0 40px; }
+.records-title { margin: 2px 0 4px; font-size: 20px; }
+.records-all-entry { display: flex; align-items: center; justify-content: space-between; width: 100%; margin: 12px 0 16px; padding: 11px 14px; border: 1px solid #e7ece3; border-radius: 14px; background: #fff; color: #5c6b60; font-family: inherit; font-size: 11px; cursor: pointer; }
+.records-all-entry strong { color: #334138; font-size: 13px; }
+.record-composer { padding: 14px; border: 1px solid #e7ece3; border-radius: 16px; background: #fff; box-shadow: 0 10px 24px rgba(40, 60, 45, .05); }
+#record-input { width: 100%; min-height: 74px; padding: 2px; border: 0; outline: none; resize: vertical; background: transparent; color: #334138; font-family: inherit; font-size: 13px; line-height: 1.6; }
+.record-composer-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+#record-hint { color: #98a49a; font-size: 10px; }
+#record-save { padding: 7px 18px; border: 0; border-radius: 9px; background: #3c5c46; color: #f6f9f4; font-family: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.records-toolbar { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; }
+#record-search { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid #e7ece3; border-radius: 10px; background: #fff; font-family: inherit; font-size: 11px; color: #334138; }
+.record-day-switch { display: flex; gap: 4px; }
+.record-day-switch .chip { padding: 6px 10px; font-size: 10px; }
+.record-group + .record-group { margin-top: 16px; }
+.record-card { padding: 12px 14px; margin-bottom: 8px; border: 1px solid #e7ece3; border-radius: 14px; background: #fff; }
+.record-main { display: block; cursor: pointer; }
+.record-meta { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.record-time { color: #8b978c; font-size: 10px; letter-spacing: .02em; }
+.record-content { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: #334138; font-size: 12px; line-height: 1.68; word-break: break-word; }
+.record-content.expanded { display: block; -webkit-line-clamp: unset; }
+.record-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.record-action { padding: 5px 10px; border: 0; border-radius: 8px; background: #f5f7f2; color: #7b887c; font-family: inherit; font-size: 10px; cursor: pointer; }
+.record-action.primary { background: #3c5c46; color: #f6f9f4; }
+.record-action.danger { background: #fdecea; color: #c1544b; }
+.record-edit { width: 100%; min-height: 66px; padding: 8px 10px; border: 1px solid #e7ece3; border-radius: 10px; resize: vertical; font-family: inherit; font-size: 12px; line-height: 1.6; color: #334138; }
+.records-back { margin: 0 0 6px; padding: 4px 8px; border: 0; border-radius: 8px; background: #f3f6f1; color: #7b887c; font-family: inherit; font-size: 10px; cursor: pointer; }
+body.records-mode .content-layout { display: none; }
+/* 课表页：周分组网格，沿用现有卡片风格 */
+body.courses-mode .content-layout { display: none; }
+.courses-page { padding: 18px 0 40px; }
+.courses-title { margin: 2px 0 4px; font-size: 20px; }
+.courses-entry { display: flex; align-items: center; justify-content: space-between; width: 100%; margin: 12px 0 16px; padding: 11px 14px; border: 1px solid #e7ece3; border-radius: 14px; background: #fff; color: #5c6b60; font-family: inherit; font-size: 11px; cursor: pointer; }
+.courses-entry span:first-child { font-size: 13px; font-weight: 600; color: #334138; }
+/* 课表页头部精简：标题 + 导入按钮，无 eyebrow/副标题 */
+.courses-page .records-head { padding-top: 2px; }
+.courses-toolbar { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; }
+#course-search { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid #e7ece3; border-radius: 10px; background: #fff; font-family: inherit; font-size: 11px; color: #334138; }
+.course-summary { color: #98a49a; font-size: 10px; white-space: nowrap; }
+.course-export-btn { padding: 6px 12px; border: 1px solid #e7ece3; border-radius: 9px; background: #fff; color: #5c6b60; font-family: inherit; font-size: 11px; cursor: pointer; white-space: nowrap; }
+.course-export-btn:active { background: #f3f6f1; }
+/* —— 周网格课表（TimetableLayout 语义还原：节次为行、星期为列、课程卡片按节次定位）—— */
+.course-week-bar { display: flex; align-items: center; gap: 8px; margin: 14px 0 12px; }
+.course-week-bar button { padding: 6px 12px; border: 1px solid #e7ece3; border-radius: 9px; background: #fff; color: #5c6b60; font-family: inherit; font-size: 12px; cursor: pointer; }
+.course-week-bar button:active { background: #f3f6f1; }
+.course-week-label { font-size: 13px; font-weight: 600; color: #334138; min-width: 64px; text-align: center; }
+.course-week-today { margin-left: auto; padding: 6px 12px; border: 0; border-radius: 9px; background: #eef2ea; color: #5c6b60; font-family: inherit; font-size: 11px; cursor: pointer; }
+.course-schedule { --period-height: 42px; display: grid; grid-template-columns: 34px repeat(7, minmax(52px, 1fr)); gap: 4px 5px; align-items: stretch; }
+.course-schedule-head { grid-column: 1 / -1; display: grid; grid-template-columns: 34px repeat(7, minmax(52px, 1fr)); gap: 4px 5px; margin-bottom: 2px; }
+.course-day-head { text-align: center; font-size: 11px; font-weight: 600; color: #98a49a; padding: 4px 0 6px; border-bottom: 1px solid #e7ece3; }
+.course-day-head.is-today { color: #3c5c46; border-bottom-color: #3c5c46; }
+.course-period-label { display: flex; align-items: center; justify-content: center; font-size: 10px; color: #b3bdb4; }
+.course-chip { position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 9px; border-radius: 10px; border-left: 3px solid var(--course-color, #3c5c46); background: color-mix(in srgb, var(--course-color, #3c5c46) 12%, #fff); overflow: hidden; cursor: pointer; }
+/* 标题按卡片可容纳行数截断：真机 WebView 的 overflow:hidden 不裁剪文字（已实测），
+   长标题会画到下一行卡片上，看起来像"后面的课程压住前面的课程"。
+   -webkit-line-clamp 是该 WebView 唯一可靠的截断方式；行数由 timetable-render.js 按 span 算出。 */
+.course-chip-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--chip-lines-desktop, 2); overflow: hidden; font-size: 11.5px; font-weight: 600; color: #2b352c; line-height: 1.4; word-break: break-word; }
+.course-chip-teacher { font-size: 10px; color: #7b887c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.course-chip-meta { font-size: 10px; color: #8b978c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.course-chip-delete { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border: 0; border-radius: 50%; background: rgba(255,255,255,.65); color: #8b978c; font-size: 13px; line-height: 1; cursor: pointer; opacity: .55; transition: opacity .12s; }
+.course-chip:hover .course-chip-delete, .course-chip-delete:focus-visible { opacity: 1; }
+.course-chip-delete:hover { background: #fdecea; color: #c1544b; }
+.course-list-fallback { margin-top: 18px; }
+.course-day-label { font-size: 12px; font-weight: 600; color: #5c6b60; margin: 0 0 8px; }
+.course-list-fallback .course-chip { display: flex; flex-direction: row; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 8px; }
+.course-list-fallback .course-chip-title { flex: 1; display: block; -webkit-line-clamp: unset; overflow: visible; }
+.course-list-fallback .course-chip-teacher, .course-list-fallback .course-chip-meta { flex-shrink: 0; }
+.course-chip.is-conflict { border-left-width: 3px; border-left-style: double; }
+.course-chip.is-conflict .course-chip-title::after { content: " ⚠"; color: #c07a3c; font-size: 10px; }
+
+/* 重叠组展开列表（网格下方） */
+.conflict-list { margin-top: 12px; padding: 12px 14px; border: 1px solid #f0e3c8; border-radius: 12px; background: #fdf8ee; }
+.conflict-list-head { margin-bottom: 8px; color: #8a6d3b; font-size: 11px; font-weight: 600; }
+.conflict-list-item { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px dashed #eadfc4; color: #5c4a2b; font-size: 11px; }
+.conflict-list-item:last-child { border-bottom: 0; }
+.conflict-list-item span { color: #8b7c58; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* —— 响应式：小屏 7 列整屏放下 ——
+   原先 minmax(52px, 1fr) 在手机上总宽超出屏幕，周六/周日被挤出、标题一字一行。
+   改为等分列（minmax(0,1fr)）+ 紧凑字号；删除入口收进课程详情弹层，
+   卡片不再被 × 按钮挤占首行宽度。 */
+@media (max-width: 600px) {
+  .course-schedule { --period-height: 46px; grid-template-columns: 22px repeat(7, minmax(0, 1fr)); gap: 3px; }
+  .course-day-head { font-size: 10px; padding: 2px 0 4px; }
+  .course-period-label { font-size: 9px; }
+  .course-chip { padding: 5px 4px 5px 6px; border-left-width: 2px; border-radius: 7px; gap: 1px; }
+  .course-chip-title { font-size: 10px; line-height: 1.25; -webkit-line-clamp: var(--chip-lines-mobile, 2); }
+  .course-chip-teacher { font-size: 8.5px; }
+  .course-chip-meta { display: none; }
+  .course-chip-delete { display: none; }
+}
+
+/* —— 课程详情视图 —— */
+.course-detail-backdrop { position: fixed; inset: 0; background: rgba(20, 26, 22, .35); z-index: 40; }
+.course-detail { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 41; width: min(320px, calc(100vw - 32px)); background: #fff; border-radius: 16px; padding: 16px 18px; box-shadow: 0 12px 40px rgba(20, 26, 22, .18); }
+.course-detail-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; color: #334138; font-size: 14px; }
+.course-detail-close { width: 26px; height: 26px; border: 0; border-radius: 50%; background: #f3f6f1; color: #5c6b60; font-size: 15px; line-height: 1; cursor: pointer; }
+.course-detail-rows { display: grid; gap: 8px; margin: 0 0 14px; }
+.course-detail-rows div { display: flex; justify-content: space-between; gap: 12px; }
+.course-detail-rows dt { color: #98a49a; font-size: 11px; white-space: nowrap; }
+.course-detail-rows dd { margin: 0; color: #334138; font-size: 12px; font-weight: 600; text-align: right; word-break: break-word; }
+.course-detail-delete { width: 100%; padding: 9px; border: 0; border-radius: 10px; background: #fdecea; color: #c1544b; font-family: inherit; font-size: 12px; cursor: pointer; }
+
+</style>
+  <style>
+    body { max-width: 860px; margin: 0 auto; padding: 24px 16px 60px; background: #f7f8f4; }
+    h1 { font-size: 20px; color: #334138; margin: 8px 0 4px; }
+    .sub { color: #98a49a; font-size: 12px; margin-bottom: 18px; }
+    textarea { width: 100%; height: 140px; padding: 10px 12px; border: 1px solid #e7ece3; border-radius: 10px; font-family: Consolas, monospace; font-size: 11px; background: #fff; color: #334138; resize: vertical; }
+    .row { display: flex; gap: 10px; margin: 12px 0 18px; align-items: center; flex-wrap: wrap; }
+    .row input { width: 90px; padding: 7px 10px; border: 1px solid #e7ece3; border-radius: 9px; font-size: 12px; }
+    button { padding: 8px 16px; border: 0; border-radius: 9px; background: #3c5c46; color: #f6f9f4; font-size: 12px; font-weight: 600; cursor: pointer; }
+    button.ghost { background: #eef2ea; color: #5c6b60; font-weight: 400; }
+    #out { background: #fff; border: 1px solid #e7ece3; border-radius: 14px; padding: 16px; min-height: 600px; }
+    #log { margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: #eef2ea; color: #5c6b60; font-size: 11px; font-family: Consolas, monospace; white-space: pre-wrap; display: none; }
+    #log.show { display: block; }
+    /* 覆盖内联 app CSS 的 viewport 高度（预览页内容定高） */
+    body, .app-shell, .main-content, .task-modal { min-height: 0 !important; height: auto !important; max-height: none !important; }
+    .app-shell { display: none; }
+  </style>
+</head>
+<body>
+  <h1>课表导入 · 桌面端到端预览</h1>
+  <p class="sub">粘贴教务系统课表页 HTML（真机提取的 page.html 全文）→ 解析 → 渲染网格。与 App 内使用同一套解析/渲染代码，所见即所得。</p>
+
+  <textarea id="html" placeholder="粘贴教务系统课表页 HTML…"></textarea>
+  <div class="row">
+    <button id="run">解析并渲染</button>
+    <button class="ghost" id="load-fixture">加载本地 fixture</button>
+    <label>当前周 <input id="week" type="number" min="1" max="25" value="1" /></label>
+    <span id="summary" style="color:#98a49a;font-size:11px;"></span>
+  </div>
+
+  <div id="out"></div>
+  <div id="log"></div>
+
+  <script>
+(() => {
+  'use strict';
+  // 课程数据层：纯函数，便于单测（无 DOM/localStorage 依赖）。
+  // Course = { id, title, teacher, location, weekday(1-7, 0=未标注), startTime, endTime, weeks, importedAt, updatedAt, reminderDismissed }
+  // 课程与任务分离存储：课表页展示周期课程，提醒任务由 app.js 按周期滚动生成。
+  const uid = () => (globalThis.crypto?.randomUUID?.() || `c${Date.now()}${Math.random().toString(16).slice(2)}`);
+
+  // 字段归一化单点：normalizeCourses 与 createCourse 共用，避免双份漂移。
+  // partial=true 时只规范已有字段（导入解析结果），缺字段补默认值而非报错。
+  function normalizeFields(raw, {partial = false} = {}) {
+    const title = String(raw?.title || '').trim();
+    if (!title) return null;
+    const importedAt = Number.isFinite(raw?.importedAt) ? raw.importedAt : Date.now();
+    return {
+      id: String(raw?.id || uid()),
+      title: title.slice(0, 120),
+      teacher: String(raw?.teacher || '').slice(0, 60),
+      location: String(raw?.location || '').slice(0, 60),
+      weekday: Number.isFinite(Number(raw?.weekday)) ? Math.min(7, Math.max(0, Math.round(Number(raw.weekday)))) : 0,
+      startTime: /^\d{2}:\d{2}$/.test(raw?.startTime || '') ? raw.startTime : '',
+      endTime: /^\d{2}:\d{2}$/.test(raw?.endTime || '') ? raw.endTime : '',
+      weeks: String(raw?.weeks || '').slice(0, 30),
+      period: Number.isFinite(Number(raw?.period)) ? Math.min(20, Math.max(0, Math.round(Number(raw.period)))) : 0,
+      endPeriod: Number.isFinite(Number(raw?.endPeriod)) ? Math.min(20, Math.max(0, Math.round(Number(raw.endPeriod)))) : 0,
+      importedAt,
+      updatedAt: partial && Number.isFinite(raw?.updatedAt) ? raw.updatedAt : importedAt,
+      reminderDismissed: raw?.reminderDismissed === true
+    };
+  }
+
+  function normalizeCourses(list) {
+    if (!Array.isArray(list)) return [];
+    return dedupeCourses(list.filter(item => item && typeof item === 'object' && String(item.title || '').trim())
+      .map(item => normalizeFields(item, {partial: true}))
+      .filter(Boolean));
+  }
+
+  // 内容身份键：与 course-import.js 的课程身份一致（标题/星期/教师/地点/周次/节次）。
+  // 不含 id——重复导入产生的新 id 旧记录靠内容识别，否则每次导入都堆叠出一份。
+  function contentIdentity(course) {
+    return [course.title, course.weekday, course.teacher, course.location, course.weeks, course.period, course.endPeriod].join('|');
+  }
+
+  // 同内容多条记录只留信息最完整、更新时间最新的一条（清理重复导入留下的脏数据）。
+  function dedupeCourses(list) {
+    const byKey = new Map();
+    const order = [];
+    const score = course => (course.startTime ? 1 : 0) + (course.period > 0 ? 1 : 0) + (course.endPeriod > 0 ? 1 : 0);
+    for (const course of list) {
+      const key = contentIdentity(course);
+      const existing = byKey.get(key);
+      if (!existing) { byKey.set(key, course); order.push(key); continue; }
+      if (score(course) > score(existing) || (score(course) === score(existing) && stampOf(course) >= stampOf(existing))) {
+        byKey.set(key, course);
+      }
+    }
+    return order.map(key => byKey.get(key));
+  }
+
+  function createCourse(raw, now = Date.now()) {
+    const normalized = normalizeFields(raw);
+    if (!normalized) return null;
+    normalized.importedAt = now;
+    normalized.updatedAt = now;
+    normalized.reminderDismissed = false;
+    return normalized;
+  }
+
+  function deleteCourse(list, id) {
+    return list.filter(item => item.id !== id);
+  }
+
+  function stampOf(item) {
+    return Number.isFinite(item.updatedAt) ? item.updatedAt : (Number.isFinite(item.importedAt) ? item.importedAt : 0);
+  }
+
+  // 「新者胜」合并：同 id 内容相同算跳过；课程导入重复执行时不会重复堆叠。
+  function mergeCourses(local, incoming) {
+    const byId = new Map(local.map(item => [String(item.id), item]));
+    const added = [];
+    const updatedIds = new Set();
+    let skipped = 0;
+    const contentKey = item => JSON.stringify([item.title, item.teacher, item.location, item.weekday, item.startTime, item.endTime, item.weeks, item.period, item.endPeriod]);
+    for (const item of incoming) {
+      const id = String(item.id);
+      const current = byId.get(id);
+      if (!current) { byId.set(id, item); added.push(item); continue; }
+      if (contentKey(current) === contentKey(item)) { skipped += 1; continue; }
+      if (stampOf(item) > stampOf(current)) { byId.set(id, item); updatedIds.add(id); }
+      else skipped += 1;
+    }
+    const kept = local.map(item => updatedIds.has(String(item.id)) ? byId.get(String(item.id)) : item);
+    return {courses: [...added, ...kept], added: added.length, updated: updatedIds.size, skipped};
+  }
+
+  function searchCourses(list, keyword) {
+    const q = String(keyword || '').trim().toLocaleLowerCase();
+    if (!q) return list;
+    return list.filter(item =>
+      `${item.title} ${item.teacher} ${item.location}`.toLocaleLowerCase().includes(q));
+  }
+
+  /** 解析周次文本（"1-16周" / "1-16周(单)" / "2-16周(双)" / "单周"）→ 1~20 的集合；无法解析返回 null（表示全周）。 */
+  function parseWeeks(text) {
+    const cleaned = String(text || '').replace(/周/g, '');
+    if (!cleaned) return null;
+    const oddOnly = /单/.test(cleaned);
+    const evenOnly = /双/.test(cleaned);
+    const body = cleaned.replace(/\(.*?\)/g, '').replace(/[单双]/g, '');
+    if (!body) return null;
+    const weeks = new Set();
+    for (const part of body.split(/[,\s]+/)) {
+      const range = part.match(/^(\d+)\s*[-–~]\s*(\d+)$/);
+      if (range) {
+        const from = Number(range[1]), to = Number(range[2]);
+        for (let w = from; w <= to && w <= 20; w++) {
+          if ((oddOnly && w % 2 === 0) || (evenOnly && w % 2 === 1)) continue;
+          weeks.add(w);
+        }
+        continue;
+      }
+      const single = part.match(/^(\d+)$/);
+      if (single) {
+        const w = Number(single[1]);
+        if ((oddOnly && w % 2 === 0) || (evenOnly && w % 2 === 1)) continue;
+        weeks.add(w);
+      }
+    }
+    return weeks.size ? weeks : null;
+  }
+
+  /** 该课程是否在指定周（参考项目 isInWeek 模式）：无周次信息视为全周。 */
+  function isInWeek(course, week) {
+    const weeks = parseWeeks(course.weeks);
+    return !weeks || weeks.has(week);
+  }
+
+  /** 按星期分组：[{weekday, label, items}]，周一~周日在前，未标注星期的排最后；组内按开始时间排序。空分组被过滤。 */
+  function groupByWeekday(list) {
+    const labels = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    const groups = [1, 2, 3, 4, 5, 6, 7].map(weekday => ({
+      weekday, label: labels[weekday - 1],
+      items: list.filter(item => item.weekday === weekday)
+    })).filter(group => group.items.length > 0);
+    const unassigned = list.filter(item => item.weekday === 0);
+    if (unassigned.length) groups.push({weekday: 0, label: '未标注星期', items: unassigned});
+    for (const group of groups) {
+      group.items = group.items.slice().sort((a, b) =>
+        (a.startTime || '99:99').localeCompare(b.startTime || '99:99'));
+    }
+    return groups;
+  }
+
+  window.ShixuCourses = {normalizeCourses, createCourse, deleteCourse, mergeCourses, searchCourses, groupByWeekday, parseWeeks, isInWeek};
+})();
+
+</script>
+  <script>
+/* global window */
+// 课表导入：把教务系统课表页的 HTML 解析成统一课程结构，再转成清单任务。
+// 设计为纯函数模块：解析逻辑不依赖 DOM 全局状态，可被 node 单测直接加载。
+(function (root) {
+  'use strict';
+
+  const WEEKDAYS = ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'];
+  const WEEKDAY_ALIASES = {
+    '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '日': 7, '天': 7,
+    'mon': 1, 'tue': 2, 'wed': 3, 'thu': 4, 'fri': 5, 'sat': 6, 'sun': 7
+  };
+
+  /**
+   * 把教务系统课表 HTML 解析为课程数组。
+   * 解析顺序：① 页面内嵌 JSON（window.__TIMETABLE__ 等常见变量）→ ② HTML 表格 → ③ 通用 class 元素。
+   * 每门课产出 {title, teacher, location, weekday, startTime, endTime, weeks}。
+   * @param {string} html 课表页 HTML
+   * @param {Document|object} [doc] 可注入的文档替身（浏览器里由 createHtmlDocument(html) 构建）
+   */
+  function parseCourseHtml(html, doc) {
+    if (!html) return [];
+    const embedded = parseEmbeddedJson(html);
+    if (embedded.length) return embedded;
+    if (!doc) doc = createHtmlDocument(html);
+    if (!doc) return [];
+    // 网格课表（正方/青果风格）：课程在 td.td_wrap 网格单元格里，先于标准行表格尝试。
+    const fromGrid = parseGridTimetable(doc);
+    if (fromGrid.length) return fromGrid;
+    // 明细表（ID/学号/课程名称/上课时间地点）不是周网格课表——其"上课时间地点"文本
+    // 可提取星期，但无节次网格信息，解析价值低于网格表，仅在网格表失败时兜底。
+    const fromTable = parseTables(doc);
+    if (fromTable.length) return fromTable;
+    return parseGenericElements(doc);
+  }
+
+  /** 浏览器环境构建真实 DOM；node 环境无 DOMParser 时返回 null。 */
+  function createHtmlDocument(html) {
+    if (typeof DOMParser === 'undefined') return null;
+    try {
+      return new DOMParser().parseFromString(html, 'text/html');
+    } catch (_) { return null; }
+  }
+
+  /**
+   * 网格课表解析（正方/青果风格）：课程在 td.td_wrap 网格单元格内。
+   * 结构：td[id="节-列", rowspan=N] > .timetable_con > .title（课程名）+ 多个 p[title=节/周|上课地点|教师]。
+   * 表头行 td.time 标注星期一~星期日，列号从表头推断；节次从 td id 首段取。
+   */
+  function parseGridTimetable(doc) {
+    const courses = [];
+    // 页面可能有多个 table（周网格课表 + 课程明细列表）：只解析带星期表头的 table。
+    const tables = [...doc.querySelectorAll('table')];
+    for (const table of tables) {
+      const headerCells = [...table.querySelectorAll('span.time')].map(cell => cell.textContent.trim());
+      // 列映射自愈：td id 的"列"从 1 开始；表头"星期一"所在位置即第 1 列基准。
+      // 兼容两种表头：[时间段,节次,星期一...]（mondayIndex=2）与 [星期一...]（mondayIndex=0）。
+      const mondayIndex = headerCells.findIndex(text => parseWeekday(text) === 1);
+      if (mondayIndex === -1) continue; // 非周网格 table，跳过
+      const weekdayByColumn = {};
+      for (let column = 1; column <= 7; column++) {
+        const headerText = headerCells[mondayIndex + column - 1];
+        const weekday = parseWeekday(headerText);
+        if (weekday > 0) weekdayByColumn[column] = weekday;
+      }
+      // 诊断已移除：真机定位完成后不再需要生产日志。
+      for (const cell of table.querySelectorAll('td.td_wrap')) {
+        const con = cell.querySelector('.timetable_con');
+        if (!con) continue;
+        const titleNode = con.querySelector('.title');
+        // .title 里是 <font color="blue">课程名</font>，textContent 直接取。
+        // glyphicon 图标是私有区字符（U+E000~U+F8FF），标题里同样要清理。
+        const title = titleNode?.textContent.replace(/[-]/g, '').trim();
+        if (!title) continue;
+        // 段落信息：教师 / 地点 / 节次周次文本。
+        const paragraphs = [...con.querySelectorAll('p')].map(p => {
+          // title 属性在内层 span 上（<p><span title="教师 ">…），优先取内层。
+          const labeled = p.querySelector('[title]');
+          const label = (labeled?.getAttribute('title') || p.getAttribute('title') || '').trim();
+          // textContent 含 glyphicon 私有区字符（U+E000~U+F8FF），清理后才是真实文本（保留连字符，教室名如 西10-C125）。
+          const text = p.textContent.replace(/[-]/g, '').replace(/\s+/g, ' ').trim();
+          return {label, text};
+        });
+        const periodText = paragraphs.find(p => p.label.includes('节') && p.label.includes('周'))?.text || '';
+        const location = paragraphs.find(p => p.label.includes('地点'))?.text || '';
+        const teacher = paragraphs.find(p => p.label.includes('教师'))?.text || '';
+        // 真实页面语义（真机验证）：td id="星期-时段行"——首段是星期（1~7），
+        // 次段是时段行号；节次优先从单元格文本 "(3-4节)" 提取，失败时回退 id 次段。
+        const parts = (cell.id || '').split('-').map(Number);
+        const weekday = Number.isFinite(parts[0]) ? parts[0] : 0;
+        const periodMatch = periodText.match(/\((\d+)-(\d+)节\)/);
+        const period = periodMatch ? Number(periodMatch[1]) : (Number.isFinite(parts[1]) ? parts[1] : 0);
+        const endPeriod = periodMatch ? Number(periodMatch[2]) : period;
+        // 保留单双周后缀（如 "1-16周(单)"），由 courses.js parseWeeks 解析为单周集合。
+        const weeksMatch = periodText.match(/(\d+-\d+周(?:\([^)]*\))?)/);
+        courses.push({
+          title,
+          teacher: teacher.replace(/^\s+/, ''),
+          location,
+          weekday,
+          startTime: '',
+          endTime: '',
+          weeks: weeksMatch ? weeksMatch[1] : '',
+          period: Number.isFinite(period) ? period : 0,
+          endPeriod: Number.isFinite(endPeriod) ? endPeriod : (Number.isFinite(period) ? period : 0)
+        });
+      }
+    }
+    return dedupeCourses(courses.filter(course => course.title));
+  }
+
+  /**
+   * 从文本中提取从 startIndex 开始的配对 JSON 值（数组或对象）。
+   * 括号计数扫描，跳过字符串字面量内的括号——支持任意嵌套深度。
+   * 非贪婪正则无法做到（"courses": [ {...}, {...} ] 会在第一个 ] 截断）。
+   * @returns {string} 提取的 JSON 文本；无法配对时返回 ''
+   */
+  function extractJsonValue(text, startIndex) {
+    const open = text[startIndex];
+    if (open !== '[' && open !== '{') return '';
+    const close = open === '[' ? ']' : '}';
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = startIndex; i < text.length; i++) {
+      const ch = text[i];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === '\\') escaped = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') { inString = true; continue; }
+      if (ch === open) depth++;
+      else if (ch === close) {
+        depth--;
+        if (depth === 0) return text.slice(startIndex, i + 1);
+      }
+    }
+    return '';
+  }
+
+  /**
+   * ① 内嵌 JSON：教务系统常把课表塞进 <script> 变量（如 window.__INITIAL_STATE__）。
+   * 用 script 标签扫描 + 括号配对提取——非贪婪正则遇嵌套结构会截断。
+   */
+  function parseEmbeddedJson(html) {
+    const courses = [];
+    const scriptRegex = /<script[^>]*>([\s\S]*?)<\/script>/gi;
+    let scriptMatch;
+    while ((scriptMatch = scriptRegex.exec(html)) !== null) {
+      const body = scriptMatch[1];
+      // 赋值目标 → JSON 值起点：window.__TIMETABLE__ = [ / window.__INITIAL_STATE__ = { / "courses": [
+      const anchors = [
+        {regex: /window\.__TIMETABLE__\s*=\s*(\[)/, openChar: '['},
+        {regex: /window\.__INITIAL_STATE__\s*=\s*(\{)/, openChar: '{'},
+        {regex: /"courses"\s*:\s*(\[)/, openChar: '['}
+      ];
+      for (const anchor of anchors) {
+        const m = body.match(anchor.regex);
+        if (!m) continue;
+        const jsonText = extractJsonValue(body, m.index + m[0].length - 1);
+        if (!jsonText) continue;
+        let parsed;
+        try { parsed = JSON.parse(jsonText); } catch (_) { continue; }
+        const rows = Array.isArray(parsed) ? parsed : extractedCourses(parsed);
+        if (!Array.isArray(rows)) continue;
+        for (const row of rows) {
+          const course = normalizeEmbeddedCourse(row);
+          if (course) courses.push(course);
+        }
+        if (courses.length) return courses;
+      }
+    }
+    return courses;
+  }
+
+  function extractedCourses(state) {
+    if (Array.isArray(state)) return state;
+    for (const key of ['courses', 'courseList', 'kcmList', 'jxkmList', 'data', 'list']) {
+      if (Array.isArray(state[key])) return state[key];
+    }
+    return [];
+  }
+
+  function normalizeEmbeddedCourse(row) {
+    if (!row || typeof row !== 'object') return null;
+    const title = pickString(row, ['kcmc', 'name', 'title', 'courseName', '课程名称', '课程名']);
+    if (!title) return null;
+    return {
+      title,
+      teacher: pickString(row, ['jsxm', 'teacher', 'js', '授课教师', '教师']),
+      location: pickString(row, ['cdmc', 'location', 'address', '上课地点', '地点']),
+      weekday: pickNumber(row, ['xqj', 'weekday', 'xq', 'day']) || 0,
+      startTime: pickString(row, ['startTime', 'kssj', 'start', '上课时间']),
+      endTime: pickString(row, ['endTime', 'jssj', 'end']),
+      weeks: pickString(row, ['week', 'weeks', '周次'])
+    };
+  }
+
+  function pickString(source, keys) {
+    for (const key of keys) {
+      const value = source[key];
+      if (typeof value === 'string' && value.trim()) return value.trim();
+      if (typeof value === 'number' && String(value).trim()) return String(value).trim();
+    }
+    return '';
+  }
+
+  function pickNumber(source, keys) {
+    for (const key of keys) {
+      const value = Number(source[key]);
+      if (Number.isFinite(value) && value > 0) return value;
+    }
+    return 0;
+  }
+
+  /** ② HTML 表格：教务系统课表通常是 <table>，按表头/列序猜测字段。 */
+  function parseTables(doc) {
+    const courses = [];
+    const tables = doc.querySelectorAll('table');
+    for (const table of tables) {
+      const rows = [...table.querySelectorAll('tr')];
+      if (rows.length < 2) continue;
+      const headerCells = [...rows[0].querySelectorAll('th,td')].map(cell => cell.textContent.trim());
+      const columns = inferColumnRoles(headerCells);
+      if (!columns) continue;
+      for (const row of rows.slice(1)) {
+        const cells = [...row.querySelectorAll('td')];
+        if (cells.length < 2) continue;
+        const course = columnToCourse(cells, columns);
+        if (course) courses.push(course);
+      }
+    }
+    return dedupeCourses(courses);
+  }
+
+  /** 按表头关键词推断每列角色；找不到明确表头时按常见默认列序（星期/时间/课程/教师/地点）兜底。 */
+  function inferColumnRoles(headerCells) {
+    const roles = new Array(headerCells.length).fill(null);
+    headerCells.forEach((text, index) => {
+      if (roles[index]) return;
+      const lower = text.toLowerCase();
+      if (/星期|周[一二三四五六日天]|星期[一二三四五六日天]|周次|week/i.test(text)) roles[index] = 'weekday';
+      else if (/时间|第[一二三四五六七]节|节次|时间|period|time/i.test(text)) roles[index] = 'time';
+      else if (/课程|课程名|名称|科目|course|name/i.test(text)) roles[index] = 'title';
+      else if (/教师|老师|授课|teacher/i.test(text)) roles[index] = 'teacher';
+      else if (/地点|位置|教室|楼|location|room/i.test(text)) roles[index] = 'location';
+      else if (/empty|—|-/.test(lower) && !text.trim()) roles[index] = 'empty';
+    });
+    // 兜底：表头全空或全是无意义符号时，按教务系统最常见的列序猜测。
+    if (roles.every(role => role === null || role === 'empty')) {
+      return headerCells.map((_, index) => ['weekday', 'time', 'title', 'teacher', 'location'][index] || null);
+    }
+    return roles;
+  }
+
+  function columnToCourse(cells, columns) {
+    const values = {};
+    cells.forEach((cell, index) => {
+      const role = columns[index];
+      if (role && role !== 'empty') values[role] = cell.textContent.trim();
+    });
+    if (!values.title) return null;
+    return {
+      title: values.title,
+      teacher: values.teacher || '',
+      location: values.location || '',
+      weekday: parseWeekday(values.weekday),
+      startTime: parseTimeRange(values.time)[0] || '',
+      endTime: parseTimeRange(values.time)[1] || '',
+      weeks: ''
+    };
+  }
+
+  /** ③ 通用元素：部分系统用 div.course / li.lesson 而非表格。 */
+  function parseGenericElements(doc) {
+    const courses = [];
+    const elements = doc.querySelectorAll('[class*="course"], [class*="lesson"], [class*="class-item"], [class*="kcm"]');
+    for (const element of elements) {
+      const text = element.textContent.trim();
+      if (text.length < 2) continue;
+      const course = {
+        title: element.dataset?.name || element.querySelector('.name, .title, .course-name')?.textContent.trim() || '',
+        teacher: element.querySelector('.teacher, .js')?.textContent.trim() || '',
+        location: element.querySelector('.location, .room, .address')?.textContent.trim() || '',
+        weekday: parseWeekday(element.dataset?.weekday || element.querySelector('.weekday')?.textContent || ''),
+        startTime: '',
+        endTime: '',
+        weeks: ''
+      };
+      if (!course.title) course.title = text.split(/\s{2,}|\n/)[0] || '';
+      if (course.title) courses.push(course);
+    }
+    return dedupeCourses(courses);
+  }
+
+  /** "周一 08:00-09:40" / "1-16周 星期3" / "3" → 1~7；无法识别返回 0（表示无固定星期）。 */
+  function parseWeekday(text) {
+    if (!text) return 0;
+    const match = text.match(/[一二三四五六日天]|mon|tue|wed|thu|fri|sat|sun/i);
+    if (!match) {
+      const number = Number(text);
+      return number >= 1 && number <= 7 ? number : 0;
+    }
+    const key = match[0].toLowerCase();
+    return WEEKDAY_ALIASES[key] || 0;
+  }
+
+  /** "08:00-09:40" / "1-2节" → ['08:00', '09:40']；只取第一个时间段。 */
+  function parseTimeRange(text) {
+    if (!text) return ['', ''];
+    const match = text.match(/(\d{1,2}:\d{2})\s*[-–~至]\s*(\d{1,2}:\d{2})/);
+    if (match) return [normalizeClock(match[1]), normalizeClock(match[2])];
+    const single = text.match(/(\d{1,2}:\d{2})/);
+    return single ? [normalizeClock(single[1]), ''] : ['', ''];
+  }
+
+  function normalizeClock(value) {
+    const match = value.match(/^(\d{1,2}):(\d{2})$/);
+    if (!match) return '';
+  return `${String(match[1]).padStart(2, '0')}:${match[2]}`;
+  }
+
+  /**
+   * 去重：同 title+星期+教师+地点视为同课（真实教务页常同时有周网格表和课程明细列表，
+   * 同一门课两条记录——网格表无起止时间、明细表有时间，startTime 不同导致旧 key 漏去重）。
+   * 信息更全的记录（有时间/有节次）胜出。不同班次（不同教师/地点）不误合并。
+   */
+  function dedupeCourses(courses) {
+    const byKey = new Map();
+    const result = [];
+    for (const course of courses) {
+      // key 含 weekday：同课不同班次（单双周分班）是真实不同记录，不合并。
+      // 假重叠（同课旧脏记录星期错）由导入合并时的清理逻辑处理（见 app.js）。
+      const key = `${course.title}|${course.weekday}|${course.teacher}|${course.location}`;
+      const existing = byKey.get(key);
+      if (!existing) { byKey.set(key, course); result.push(course); continue; }
+      const score = c => (c.startTime ? 1 : 0) + (c.period > 0 ? 1 : 0);
+      if (score(course) > score(existing)) {
+        byKey.set(key, course);
+        result[result.indexOf(existing)] = course;
+      }
+    }
+    return result;
+  }
+
+  /**
+   * 课程 → 清单任务。日期取"下一个该星期几"（含今天），让导入的课出现在近期日程里；
+   * 教师与地点写进备注。无固定星期的课程只导入到备注里的原始时间文本，不猜日期。
+   */
+  /** 确定性 id：同课程每次导入生成同一 id，重复导入按内容自动跳过。 */
+  function stableCourseId(course) {
+    // 课程身份与 courses.js contentIdentity 保持一致：标题+星期+教师+地点+周次+节次。
+    // 含 weekday：同课不同班次（单双周分班）须保持不同 id；含节次：同一课程占两个时段是真实两条。
+    const seed = [course.title, course.weekday, course.teacher, course.location, course.weeks, course.period, course.endPeriod].join('|');
+    let hash = 0;
+    for (let i = 0; i < seed.length; i++) hash = ((hash << 5) - hash + seed.charCodeAt(i)) | 0;
+    return `course-${Math.abs(hash).toString(36)}`;
+  }
+
+  function coursesToTasks(courses, todayISO) {
+    return courses.flatMap(course => {
+      if (course.weekday >= 1 && course.weekday <= 7) {
+        const date = nextWeekdayDate(course.weekday, todayISO);
+        const note = [course.teacher, course.location, course.weeks].filter(Boolean).join(' · ');
+        return [{
+          id: stableCourseId(course),
+          title: course.title.slice(0, 120),
+          note: note.slice(0, 300),
+          date,
+          time: course.startTime || '',
+          category: '学习',
+          priority: 'medium',
+          done: false,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          source: 'course-import',
+          recurring: true,
+          courseWeekday: course.weekday
+        }];
+      }
+      // 无固定星期：保留原始时间文本作为备注线索，日期留今天，避免丢数据。
+      if (!course.title) return [];
+      return [{
+        id: stableCourseId(course),
+        title: course.title.slice(0, 120),
+        note: [course.teacher, course.location, course.startTime, course.weeks].filter(Boolean).join(' · ').slice(0, 300),
+        date: todayISO,
+        time: course.startTime || '',
+        category: '学习',
+        priority: 'medium',
+        done: false,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        source: 'course-import'
+      }];
+    });
+  }
+
+  /** 下一个 weekday（1=周一…7=周日）的 ISO 日期；当天若已过期则取下周。 */
+  function nextWeekdayDate(weekday, todayISO) {
+    const d = new Date(`${todayISO}T12:00:00`);
+    const current = d.getDay() === 0 ? 7 : d.getDay();
+    let diff = weekday - current;
+    if (diff < 0) diff += 7;
+    d.setDate(d.getDate() + diff);
+    return toISO(d);
+  }
+
+  /**
+   * 课表 → ICS 日历文本（开源社区通用适配器：课表导入日历的最低成本集成方式）。
+   * 每个有固定星期 + 起止时间的课程，按周次展开为具体日期的 VEVENT
+   * （单双周无法被 RRULE 精确表达，展开法是 wtlyu 等成熟转换器的通行做法）。
+   * @param {Array} courseList 课程数组
+   * @param {object} [opts] {termStartISO, totalWeeks} 学期锚点；缺省时从第一个周一反推
+   * @returns {string} 完整 ICS 文档
+   */
+  function coursesToIcs(courseList, opts = {}) {
+    const totalWeeks = Math.min(25, Math.max(1, Number(opts.totalWeeks) || 20));
+    let termStart = opts.termStartISO;
+    if (!termStart) {
+      // 锚点反推：学期第 1 周从某个周一开始；用今天所在周的第 1 周近似（无锚点时宁可保守）。
+      const anchor = new Date(`${todayIsoFallback()}T12:00:00`);
+      anchor.setDate(anchor.getDate() - ((anchor.getDay() + 6) % 7));
+      termStart = toISO(anchor);
+    }
+    const lines = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0',
+      'PRODID:-//Shixu//Timetable//CN',
+      'CALSCALE:GREGORIAN'
+    ];
+    for (const course of courseList) {
+      if (!(course.weekday >= 1 && course.weekday <= 7)) continue;
+      if (!/^\d{2}:\d{2}$/.test(course.startTime || '')) continue;
+      const [sh, sm] = course.startTime.split(':').map(Number);
+      const em = course.endTime ? course.endTime.split(':').map(Number) : [sh + 2, 0];
+      const durationMin = Math.max(30, (em[0] * 60 + em[1]) - (sh * 60 + sm));
+      const weeks = parseWeeksText(course.weeks) || new Set(range1to(totalWeeks));
+      for (let w = 1; w <= totalWeeks; w++) {
+        if (!weeks.has(w)) continue;
+        const date = addIsoDays(termStart, (w - 1) * 7 + (course.weekday - 1));
+        lines.push(
+          'BEGIN:VEVENT',
+          `UID:${stableCourseId(course)}-w${w}@shixu`,
+          `SUMMARY:${escapeIcsText(course.title)}`,
+          course.location ? `LOCATION:${escapeIcsText(course.location)}` : '',
+          course.teacher ? `DESCRIPTION:${escapeIcsText(`教师：${course.teacher} · 第${w}周`)}` : `DESCRIPTION:第${w}周`,
+          `DTSTART;TZID=Asia/Shanghai:${date.replace(/-/g, '')}T${String(sh).padStart(2, '0')}${String(sm).padStart(2, '0')}00`,
+          `DTEND;TZID=Asia/Shanghai:${date.replace(/-/g, '')}T${String(em[0]).padStart(2, '0')}${String(em[1]).padStart(2, '0')}00`,
+          `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')}`,
+          'END:VEVENT'
+        );
+      }
+    }
+    lines.push('END:VCALENDAR');
+    return lines.join('\r\n');
+  }
+
+  function escapeIcsText(value) {
+    return String(value || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+  }
+
+  function parseWeeksText(text) {
+    // 复用 courses.js 的 parseWeeks 语义：返回 Set 或 null（全周）
+    const cleaned = String(text || '').replace(/周/g, '');
+    if (!cleaned) return null;
+    const oddOnly = /单/.test(cleaned);
+    const evenOnly = /双/.test(cleaned);
+    const body = cleaned.replace(/\(.*?\)/g, '').replace(/[单双]/g, '');
+    if (!body) return null;
+    const weeks = new Set();
+    for (const part of body.split(/[,\s]+/)) {
+      const range = part.match(/^(\d+)\s*[-–~]\s*(\d+)$/);
+      if (range) {
+        for (let w = Number(range[1]); w <= Number(range[2]) && w <= 20; w++) {
+          if ((oddOnly && w % 2 === 0) || (evenOnly && w % 2 === 1)) continue;
+          weeks.add(w);
+        }
+      } else {
+        const single = part.match(/^(\d+)$/);
+        if (single) weeks.add(Number(single[1]));
+      }
+    }
+    return weeks.size ? weeks : null;
+  }
+
+  function range1to(n) { const r = new Set(); for (let i = 1; i <= n; i++) r.add(i); return r; }
+
+  function addIsoDays(iso, count) {
+    const d = new Date(`${iso}T12:00:00`);
+    d.setDate(d.getDate() + count);
+    return toISO(d);
+  }
+
+  function todayIsoFallback() {
+    const d = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  /**
+   * 周期提醒滚动：导入产生的 recurring 任务（courseWeekday=1..7）日期早于今天时，
+   * 推到下一个该星期几；已完成的周期任务不滚动（用户已处理过），其余原样保留。
+   * 纯函数：返回 {next, changed}，由调用方决定是否写回存储。
+   */
+  function rollRecurringTasks(list, todayIso) {
+    let changed = false;
+    const next = list.map(task => {
+      if (!task || !task.recurring || task.done) return task;
+      const day = Number(task.courseWeekday);
+      if (!(day >= 1 && day <= 7)) return task;
+      if (task.date >= todayIso) return task; // 未过期
+      changed = true;
+      return {...task, date: nextWeekdayDate(day, todayIso), done: false, completedAt: null, updatedAt: Date.now()};
+    });
+    return {next, changed};
+  }
+
+  function toISO(date) {
+    const pad = n => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  }
+
+  /** Android CourseImportActivity 回传入口：解析 HTML 并交给 Web 层导入桥。 */
+  function receiveHtml(html) {
+    try { console?.log?.('[Shixu] receiveHtml invoked, length=' + String(html || '').length); } catch (_) {}
+    if (!root.ShixuCourseBridge || typeof root.ShixuCourseBridge.importHtml !== 'function') {
+      try { console?.log?.('[Shixu] ERROR: ShixuCourseBridge missing'); } catch (_) {}
+      return;
+    }
+    return root.ShixuCourseBridge.importHtml(html);
+  }
+
+  const api = {
+    parseCourseHtml,
+    coursesToTasks,
+    rollRecurringTasks,
+    coursesToIcs,
+    parseWeekday,
+    parseTimeRange,
+    receiveHtml,
+    stableCourseId, // 导入路径用它给课程分配确定性 id（app.js）
+    // 暴露内部函数供单测断言
+    _internal: { inferColumnRoles, dedupeCourses, stableCourseId }
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.ShixuCourseImport = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+  <script>
+/* global window */
+// 周网格课表渲染（zhengfang-apk ScheduleScreen/TimetableLayout 语义 1:1 移植）。
+// 纯函数模块：输入课程数组 + 当前周，输出完整网格 markup；app.js 与桌面预览页共用，
+// 保证预览所见即所得。无 DOM 依赖，可被 node 单测直接加载。
+(function (root) {
+  'use strict';
+
+  const WEEKDAY_LABELS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+  // 课程色板：绿系为主（App 主色），辅以青/琥珀/陶土——同色系渐变而非彩虹撞色
+  const COURSE_COLORS = ['#39785b', '#4a8f6d', '#2f6b8a', '#8f9a3e', '#b07a3c', '#5c8a7a', '#7a6a4a', '#4a7a8a'];
+  const PERIOD_HEIGHT = 42; // 桌面每节次行高（与 styles.css .course-schedule 的默认 --period-height 一致）
+  const PERIOD_GAP = 4;     // 桌面行间距（与 styles.css 的 row-gap 一致）
+
+  /**
+   * 卡片能容纳的标题行数（span 节数 → 桌面/手机各几行 + 是否还放得下教师行）。
+   * 原因：真机 WebView 157 不裁剪 overflow:hidden 的文字（已实测），长标题会画到下一行卡片上，
+   * 看起来像"后面的课程压住前面的课程"。唯一可靠的截断是 -webkit-line-clamp，而它必须知道行数。
+   * 依据：卡片高 = span×行高 + 间距；扣掉上下内边距、教师行与间隙，再除以标题行高。
+   * 单节次卡片放不下"标题≥2 行 + 教师"时隐藏教师行，把空间让给标题（教师信息在详情页仍有）。
+   */
+  function chipLineBudget(span) {
+    const s = Math.max(1, span);
+    // 桌面：行高 42，间距 4，内边距 8×2，教师行 ~12 + 间隙 2，标题行高 11.5×1.4≈16.1
+    const desktopWithTeacher = (s * PERIOD_HEIGHT + (s - 1) * PERIOD_GAP - 16 - 12 - 2) / 16.1;
+    const desktopTitleOnly = (s * PERIOD_HEIGHT + (s - 1) * PERIOD_GAP - 16) / 16.1;
+    // 手机：行高 46（媒体查询），间距 3，内边距 5×2，教师行 ~10.2 + 间隙 1，标题行高 10×1.25=12.5
+    const mobileWithTeacher = (s * 46 + (s - 1) * 3 - 10 - 10.2 - 1) / 12.5;
+    const mobileTitleOnly = (s * 46 + (s - 1) * 3 - 10) / 12.5;
+    // 教师行只在标题仍能占 ≥2 行时保留，否则单节次卡片只剩一行字，信息量反而不如两行标题。
+    const showTeacher = desktopWithTeacher >= 2 && mobileWithTeacher >= 2;
+    return {
+      desktop: Math.max(1, Math.floor(showTeacher ? desktopWithTeacher : desktopTitleOnly)),
+      mobile: Math.max(1, Math.floor(showTeacher ? mobileWithTeacher : mobileTitleOnly)),
+      showTeacher
+    };
+  }
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function courseColor(id) {
+    let hash = 0;
+    for (let i = 0; i < String(id).length; i++) hash = ((hash << 5) - hash + String(id).charCodeAt(i)) | 0;
+    return COURSE_COLORS[Math.abs(hash) % COURSE_COLORS.length];
+  }
+
+  /**
+   * 重叠课程分组（zhengfang scheduleOverlapGroups/timetableEntries 语义）：
+   * 同星期内节次区间相交的课程归为一组——展示首门 + "N 门重叠 · 点按查看"，
+   * 点按弹出组内课程列表。返回 {displayCourses, overlapGroups}。
+   */
+  function groupOverlapCourses(withPeriod) {
+    const grouped = new Set();
+    const overlapGroups = [];
+    for (let day = 1; day <= 7; day++) {
+      const dayCourses = withPeriod
+        .filter(c => c.weekday === day)
+        .sort((a, b) => a.period - b.period);
+      for (const course of dayCourses) {
+        if (grouped.has(course.id)) continue;
+        const group = [course];
+        grouped.add(course.id);
+        for (const other of dayCourses) {
+          if (grouped.has(other.id)) continue;
+          const otherEnd = other.endPeriod || other.period;
+          if (other.period <= (course.endPeriod || course.period) && otherEnd >= course.period) {
+            group.push(other);
+            grouped.add(other.id);
+          }
+        }
+        if (group.length > 1) {
+          // 展示课合并组内信息：教师/地点去重拼接，避免“老师待定”误导
+          const teachers = [...new Set(group.map(c => c.teacher).filter(Boolean))];
+          const locations = [...new Set(group.map(c => c.location).filter(Boolean))];
+          overlapGroups.push({
+            display: {
+              ...course,
+              title: `${group.length} 门重叠 · 点按查看`,
+              teacher: teachers.join(' / '),
+              location: locations.join(' / ')
+            },
+            courses: group
+          });
+        }
+      }
+    }
+    // 展示列表：重叠组首课程（带组数据）+ 未入组的 solo 课程。
+    // grouped 同时含 solo（标记已处理）与重叠成员；排除的只有重叠成员——
+    // solo 课程虽然进了 grouped，但仍要展示。
+    const overlapMemberIds = new Set();
+    for (const group of overlapGroups) for (const c of group.courses) overlapMemberIds.add(c.id);
+    const displayCourses = [
+      ...overlapGroups.map(g => ({...g.display, _group: g.courses.map(c => c.id)})),
+      ...withPeriod.filter(c => !overlapMemberIds.has(c.id))
+    ];
+    return {displayCourses, overlapGroups};
+  }
+
+  /**
+   * 生成周网格课表 markup（zhengfang TimetableLayout 语义还原）：
+   * ① 本周过滤 isInWeek(weeks, courseWeek)（单双周课只在对应周）
+   * ② 重叠课程分组显示
+   * ③ 网格：时间列（节次号）+ 周一~周日列；卡片按 (startPeriod, day) 定位，
+   *    高度 = duration(节数) × PERIOD_HEIGHT（grid-row span 等价实现）
+   * ④ 无节次信息课程降级"未排节次"列表
+   * @param {Array} allCourses 全部课程
+   * @param {number} week 当前查看周（1~25）
+   * @param {object} deps {searchCourses, isInWeek, todayISO} 课程数据层依赖（注入便于单测）
+   * @returns {{html: string, weeklyCount: number, displayCount: number, hasGrid: boolean}}
+   */
+  function renderTimetableGrid(allCourses, week, deps) {
+    const search = deps && typeof deps.searchCourses === 'function' ? deps.searchCourses : list => list;
+    const isInWeek = deps && typeof deps.isInWeek === 'function'
+      ? deps.isInWeek
+      : () => true;
+    const esc = deps && typeof deps.escapeHtml === 'function' ? deps.escapeHtml : escapeHtml;
+
+    const weeklyCourses = search(allCourses).filter(c => isInWeek(c, week));
+    const withPeriod = weeklyCourses.filter(c => c.weekday >= 1 && c.weekday <= 7 && c.period > 0);
+    const noPeriod = weeklyCourses.filter(c => !(c.weekday >= 1 && c.weekday <= 7 && c.period > 0));
+    const maxPeriod = withPeriod.reduce((max, c) => Math.max(max, c.endPeriod || c.period), 0);
+
+    const {displayCourses, overlapGroups} = groupOverlapCourses(withPeriod);
+
+    let grid = '';
+    if (displayCourses.length) {
+      const chips = [];
+      for (const course of displayCourses) {
+        const span = Math.max(1, (course.endPeriod || course.period) - course.period + 1);
+        const groupIds = course._group ? course._group.join(',') : course.id;
+        const isConflict = Boolean(course._group);
+        const budget = chipLineBudget(span);
+        chips.push(`<div class="course-chip${isConflict ? ' is-conflict' : ''}" data-course-id="${esc(course.id)}" data-course-group="${esc(groupIds)}" style="--course-color:${courseColor(course.id)}; --chip-lines-desktop:${budget.desktop}; --chip-lines-mobile:${budget.mobile}; grid-row:${course.period + 1} / span ${span}; grid-column:${course.weekday + 1}">
+          <span class="course-chip-title">${esc(course.title)}</span>
+          ${budget.showTeacher ? `<span class="course-chip-teacher">${esc(course.teacher || '老师待定')}</span>` : ''}
+          ${course.location ? `<span class="course-chip-meta">${esc(course.location)}</span>` : ''}
+          <button class="course-chip-delete" data-course-action="delete" aria-label="删除课程「${esc(course.title)}」">×</button>
+        </div>`);
+      }
+      const labels = [];
+      const periodTimes = deps && typeof deps.periodTimes === 'function' ? deps.periodTimes : null;
+      for (let period = 1; period <= maxPeriod; period++) {
+        const timeLabel = periodTimes ? periodTimes(period) : '';
+        const label = timeLabel ? `${period}<br><small>${esc(timeLabel)}</small>` : String(period);
+        labels.push(`<div class="course-period-label" style="grid-row:${period + 1}; grid-column:1">${label}</div>`);
+      }
+      const todayISO = (deps && deps.todayISO) || '';
+      const todayWeekday = todayISO ? new Date(`${todayISO}T12:00:00`).getDay() === 0 ? 7 : new Date(`${todayISO}T12:00:00`).getDay() : 0;
+      // 星期头直接作为父网格的 grid 项（grid-row:1）——嵌套 grid 的 minmax 最小宽
+      // 会被父网格压缩，两者列边界错位，课程会"压"到相邻列之间。
+      const days = WEEKDAY_LABELS.map((label, index) =>
+        `<div class="course-day-head${todayWeekday === index + 1 ? ' is-today' : ''}" style="grid-row:1; grid-column:${index + 2}">${esc(label)}</div>`
+      ).join('');
+      // 行高只由 styles.css 的 --period-height 决定（桌面 46px / 手机媒体查询 46px），
+      // 不要写内联变量——内联优先级更高，会让媒体查询永远失效。
+      grid = `<section class="course-schedule" aria-label="周课表网格" style="grid-template-rows:auto repeat(${maxPeriod}, var(--period-height))">
+        ${days}
+        ${labels.join('')}
+        ${chips.join('')}
+      </section>`;
+    }
+
+    const list = noPeriod.length
+      ? `<section class="course-list-fallback"><h2 class="course-day-label">未排节次</h2>${noPeriod.map(course => `
+        <div class="course-chip" data-course-id="${esc(course.id)}" style="--course-color:${courseColor(course.id)}">
+          <span class="course-chip-title">${esc(course.title)}</span>
+          <span class="course-chip-teacher">${esc(course.teacher || '老师待定')}</span>
+          ${course.location ? `<span class="course-chip-meta">${esc(course.location)}</span>` : ''}
+          <button class="course-chip-delete" data-course-action="delete" aria-label="删除课程「${esc(course.title)}」">×</button>
+        </div>`).join('')}</section>`
+      : '';
+
+    const gridSection = grid || list
+      ? grid + list
+      : `<div class="empty-state"><div class="empty-illustration">✳</div><strong>本周没有课程</strong><p>点上方「从教务系统导入课表」，登录教务系统后提取课程。</p></div>`;
+
+    return {
+      html: gridSection,
+      weeklyCount: weeklyCourses.length,
+      displayCount: displayCourses.length,
+      hasGrid: Boolean(grid),
+      overlapGroups
+    };
+  }
+
+  const api = {renderTimetableGrid, groupOverlapCourses, courseColor, chipLineBudget, PERIOD_HEIGHT};
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.ShixuTimetable = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+
+window.__FIXTURE__ = "<html lang=\"zh-CN\" class=\"android mobile portrait\"><head><style type=\"text/css\">\r\n\t.jsqh {\r\n\t\tfloat: left;\r\n\t    height: 50px;\r\n\t    padding: 15px 15px;\r\n\t    font-size: 18px;\r\n\t    line-height: 20px;\r\n\t}\r\n\r\n\t.top-input {\r\n\t    margin: 0!important;\r\n\r\n\t}\r\n\r\n\t.inp-name {\r\n\t\tdisplay: inline-block;\r\n\t\theight: 50px;\r\n\t\tmargin-right: 10px;\r\n\t\tline-height: 50px;\r\n\t\tcolor: #fff;\r\n\t\tfont-size: 16px;\r\n\t}\r\n\r\n@media (max-width: 767px) {\r\n\t.navbar-form {\r\n\tborder: 0!important\r\n\t}\r\n\t.role-inp {\r\n\t\tdisplay: inline-block!important;\r\n\t\twidth: 72%!important\r\n\t}\r\n}\r\n</style>\r\n\r\n\t<title>个人课表查询</title>\r\n\t\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n<meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\">\r\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\r\n<meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\">\r\n<meta name=\"Copyright\" content=\"zfsoft\">\r\n<link rel=\"icon\" href=\"/jwglxt/logo/favicon.ico?t=1795272521798\" type=\"image/x-icon\">\r\n<link rel=\"shortcut icon\" href=\"/jwglxt/logo/favicon.ico?t=1795272521798\" type=\"image/x-icon\">\r\n<style type=\"text/css\">\r\n\t.active{font-weight: bolder;}\r\n\t#navbar-tabs li{ margin-top: 2px;}\r\n\t#navbar-tabs li a{ border-top: 2px solid transparent;}\r\n\t#navbar-tabs li.active a{border-top: 2px solid #0770cd;}\r\n</style>\r\n\r\n\r\n\r\n<!--jQuery核心框架库 -->\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/js/other_jquery/jquery.min.js?ver=29921208\"></script>\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/js/jquery-migrate.min.js?ver=29921208\"></script>\r\n<!--多选框CSS及js -->\r\n<link rel=\"stylesheet\" type=\"text/css\" href=\"/jwglxt/css/multiSelect/multiSelect.css\">\r\n<script type=\"text/javascript\" src=\"/jwglxt/js/plugins/multiSelect/multiSelect.js?ver=29921208\"></script>\r\n<!--jQuery浏览器检测 -->\r\n<script type=\"text/javascript\" src=\"/jwglxt/js/browse/browse-judge.js?ver=29921208\"></script>\r\n<script type=\"text/javascript\">\r\n\t//浏览器版本验证\r\n\tvar broswer = broswer();\r\n\tif(broswer.msie==true||broswer.safari==true||broswer.mozilla==true||broswer.chrome==true){\r\n\t\tif(broswer.msie==true&&broswer.version<9){\r\n\t\t   window.location.href = _path+\"/xtgl/init_cxBrowser.html\";\r\n\t\t}\r\n\t}else{\r\n\t\t window.location.href = _path+\"/xtgl/init_cxBrowser.html\";\r\n\t}\r\n</script>\r\n<script type=\"text/javascript\">\r\nvar _path \t\t\t\t= \"/jwglxt\";\r\nvar _systemPath \t\t= \"/jwglxt\";\r\nvar _stylePath \t\t\t= \"/zftal-ui-v5-1.0.2\";\r\nvar _reportPath \t\t= \"http://jwxt.lcu.edu.cn/WebReport\";\r\nvar _refreshInterval\t= \"10\";\r\nvar _localeKey \t\t\t= \"zh_CN\";\r\nvar _xtsfkfzts \t\t\t= \"0\";\r\nconsole.log(_xtsfkfzts,'_xtsfkfzts=')\r\n//主题色\r\nif(_xtsfkfzts=='1'){\r\n\t$.post(_path + \"/commonShow/show_cxMhpf.html\",{},function(res){\r\n\t\tif(res && res.data && res.data[0] && res.data[0].sz){\r\n\t\t\tvar ksZtsDom = $('#ksZts_id')\r\n\t\t\tvar $styleTag = ksZtsDom.length? ksZtsDom:$('<style id=\"ksZts_id\" type=\"text/css\"></style>');\r\n\t\t\tif(!ksZtsDom.length){\r\n\t\t\t\t$('html head').first().append($styleTag);\r\n\t\t\t}\r\n\t\t\t$styleTag.append('.top2{background:'+res.data[0].sz+'}')\r\n\t\t}\r\n\t});\r\n}\r\n\r\n</script>\r\n<!--\r\njquery.ui 需要在bootstrap之前加载，解决冲突问题\r\nhttp://blog.csdn.net/remote_roamer/article/details/14105999\r\n-->\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/js/jquery-ui-custom.contact-1.0.0.js?ver=29921208\"></script>\r\n<!--Bootstrap布局框架-->\r\n<link rel=\"stylesheet\" type=\"text/css\" href=\"/zftal-ui-v5-1.0.2/assets/plugins/bootstrap/css/bootstrap.min.css?ver=29921208\">\r\n<link rel=\"stylesheet\" type=\"text/css\" href=\"/zftal-ui-v5-1.0.2/assets/css/error.css?ver=29921208\">\r\n\r\n<link rel=\"stylesheet\" type=\"text/css\" href=\"/zftal-ui-v5-1.0.2/assets/css/zftal-ui.css?ver=29921208\">\r\n\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/plugins/bootstrap/js/bootstrap.min.js?ver=29921208\" charset=\"utf-8\"></script>\r\n<!--jQuery常用工具扩展库：基础工具,资源加载工具,元素尺寸相关工具 -->\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/js/zftal/jquery.utils.contact-min.js?ver=29921208\" charset=\"utf-8\"></script>\r\n<!--jQuery基础工具库：$.browser,$.cookie,$.actual等 -->\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/js/zftal/jquery.plugins.contact-min.js?ver=29921208\" charset=\"utf-8\"></script>\r\n<!--jQuery自定义event事件库 -->\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/js/zftal/jquery.events.contact-min.js?ver=29921208\" charset=\"utf-8\"></script>\r\n<!--JavaScript对象扩展库：Array,Date,Number,String -->\r\n\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/js/zftal/jquery.extends.contact-min.js?ver=29921208\" charset=\"utf-8\"></script>\r\n\r\n<!--Bootbox弹窗插件-->\r\n<link rel=\"stylesheet\" type=\"text/css\" href=\"/zftal-ui-v5-1.0.2/assets/plugins/bootbox/css/bootbox.css?ver=29921208\">\r\n<script src=\"/zftal-ui-v5-1.0.2/assets/plugins/bootbox/bootbox.concat-min.js?ver=29921208\" type=\"text/javascript\" charset=\"utf-8\"></script>\r\n<script src=\"/zftal-ui-v5-1.0.2/assets/plugins/bootbox/lang/zh_CN.js?ver=29921208\" type=\"text/javascript\" charset=\"utf-8\"></script>\r\n\r\n<!--jQuery模拟滚动条库-->\r\n<link rel=\"stylesheet\" type=\"text/css\" href=\"/zftal-ui-v5-1.0.2/assets/plugins/customscrollbar/css/jquery.mCustomScrollbar.min.css?ver=29921208\">\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/plugins/customscrollbar/js/jquery.mCustomScrollbar.min.js?ver=29921208\" charset=\"utf-8\"></script>\r\n<!--jQuery.chosen美化插件-->\r\n<link rel=\"stylesheet\" type=\"text/css\" href=\"/zftal-ui-v5-1.0.2/assets/plugins/chosen/css/chosen-min.css?ver=29921208\">\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/plugins/chosen/jquery.choosen.concat-min.js?ver=29921208\" charset=\"utf-8\"></script>\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/plugins/chosen/lang/zh_CN-min.js?ver=29921208\" charset=\"utf-8\"></script>\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/js/utils/jquery.utils.pinyin.min.js?ver=29921208\" charset=\"utf-8\"></script>\r\n<!--[if lt IE 9]>\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/js/html5shiv.min.js?ver=29921208\" charset=\"utf-8\"></script>\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/js/respond.min.js?ver=29921208\" charset=\"utf-8\"></script>\r\n<![endif]-->\r\n<!--业务框架jQuery全局设置和通用函数库-->\r\n<script type=\"text/javascript\" src=\"/jwglxt/js/jquery.zftal.contact-min.js?ver=29921208\"></script>\r\n<!--国际化js库 -->\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/plugins/i18n/jquery.i18n-min.js?ver=29921208\" charset=\"utf-8\"></script>\r\n<!--全局国际化js. -->\r\n<script type=\"text/javascript\" src=\"/jwglxt/js/globalweb/i18n-global_zh_CN.js?ver=29921208\" charset=\"utf-8\"></script>\r\n<!--业务框架前端脚本国际化库-->\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/js/zftal/lang/jquery.zftal_zh_CN-min.js?ver=29921208\"></script>\r\n<!--密码强弱判断-->\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/js/utils/jquery.utils.strength.min.js?ver=29921208\"></script>\r\n<!--jQuery浏览器检测 -->\r\n<script type=\"text/javascript\" src=\"/jwglxt/js/globalweb/comp/xtgl/device.js?ver=29921208\"></script>\r\n<!-- 调用第三方报表 api -->\r\n<script type=\"text/javascript\" src=\"/jwglxt/js/globalweb/report/api.js?ver=29921208\"></script>\r\n\r\n\t\r\n\t\r\n\r\n\r\n\r\n\r\n\r\n\r\n<script type=\"text/javascript\">\r\n\r\n\tvar _path \t\t= \"/jwglxt\";\r\n\tvar _systemPath = \"/jwglxt\";\r\n\tvar _stylePath  = \"/zftal-ui-v5-1.0.2\";\r\n\tvar _reportPath = \"http://jwxt.lcu.edu.cn/WebReport\";\r\n\tvar _localeKey \t\t\t= \"zh_CN\";\r\n\r\n\tjQuery(function($){\r\n\t\twindow.sessionStorage.setItem('_path',_path)\r\n\t\t$('[data-toggle*=\"validation\"]').trigger(\"validation\");\r\n\t\t$('[data-toggle*=\"fixed\"]').trigger(\"fixed\");\r\n\t\t$('[data-toggle*=\"tagTree\"]').trigger(\"tagTree\");\r\n\t\tif($.fn.tooltip){\r\n\t\t\t$('[data-toggle*=\"tooltip\"]').tooltip({container:'body'});\r\n\t\t}\r\n\t\tif(window.parent !== window) {\r\n\t\t\t// 教务作为别的页面的iframe 就多设置一个样式\r\n\t\t\tvar css = '.container {width: 100% !important;}'\r\n\t\t\tvar containerStyle = document.createElement('style')\r\n\t\t\tcontainerStyle.type = 'text/css'\r\n\t\t\tcontainerStyle.textContent = css\r\n\t\t\tdocument.head.appendChild(containerStyle)\r\n\t\t}\r\n\t});\r\n\r\n</script>\r\n<style type=\"text/css\">\r\n\t.captcha_modal{\r\n\t\twidth: 380px;\r\n\t\theight: 330px;\r\n\t\tz-index: 9999;\r\n\t\ttop: 150px;\r\n\t\tmargin: auto;\r\n\t\tposition: absolute;\r\n\t\tbox-sizing: border-box;\r\n\t\tborder-radius: 2px;\r\n\t\tbackground-color: #fff;\r\n\t\tbox-shadow: 0 0 10px rgba(0,0,0,.3);\r\n\t\tleft: 40%;\r\n\t}\r\n\t.ui-jqgrid-bdiv .item-list > li {position: static;}\r\n</style>\r\n<!-- 文件操作相关js -->\r\n<script type=\"text/javascript\" src=\"/jwglxt/js/globalweb/comp/file/file.js?ver=29921208\"></script>\r\n<!--教务系统通用业务js引用:比如学年，学期等公共的信息会放在这里-->\r\n<script type=\"text/javascript\" src=\"/jwglxt/js/globalweb/comp/i18n/jwglxt-common_zh_CN.js?ver=29921208\"></script>\r\n<!--业务模块的properties初始化-->\r\n<!--国际化js库 -->\r\n<script type=\"text/javascript\" src=\"/jwglxt/js\\globalweb\\comp\\i18n\\N2151_zh_CN.js?ver=29921216\" charset=\"utf-8\"></script>\r\n\r\n<!--移动端审核-->\r\n<script type=\"text/javascript\" src=\"/jwglxt/js/globalweb/comm/dynaForm/index.js?ver=29921208\"></script>\r\n<link rel=\"stylesheet\" type=\"text/css\" href=\"/jwglxt/css/dynaForm/index.css?ver=29921208\">\r\n<script type=\"text/javascript\" src=\"/jwglxt/js/globalweb/comm/explan/index.js?ver=29921208\"></script>\r\n<script type=\"text/javascript\" src=\"/jwglxt/js/cascade.js?ver=29921208\"></script>\r\n<script type=\"text/javascript\" src=\"/jwglxt/js/plugins/multiSelect/pinyin-pro.js?ver=29921208\"></script>\r\n\r\n\r\n\t\t<!--jQuery.jqGrid -->\r\n<link rel=\"stylesheet\" type=\"text/css\" href=\"/zftal-ui-v5-1.0.2/assets/plugins/jqGrid/css/jquery.jqgrid.css?ver=29921208\">\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/plugins/jqGrid/jquery.jqgrid.src-min.js?ver=29921208\" charset=\"utf-8\"></script>\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/plugins/jqGrid/jquery.jqgrid.contact-min.js?ver=29921208\" charset=\"utf-8\"></script>\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/plugins/jqGrid/lang/zh_CN.js?ver=29921208\" charset=\"utf-8\"></script>\r\n<script type=\"text/javascript\" src=\"/jwglxt/js/plugins/jqGrid4.6/jquery.jqgrid.settings.js?ver=29921208\" charset=\"utf-8\"></script>\r\n<script type=\"text/javascript\" src=\"/jwglxt/js/plugins/jqGrid4.6/jquery.jqGrid-min.js?ver=29921208\" charset=\"utf-8\"></script>\r\n\t\t<!--jQuery.validation -->\r\n<link rel=\"stylesheet\" type=\"text/css\" href=\"/zftal-ui-v5-1.0.2/assets/plugins/validation/css/jquery.validate-min.css?ver=29921208\">\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/plugins/validation/js/jquery.validate-min.js?ver=29921208\" charset=\"utf-8\"></script>\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/plugins/validation/js/jquery.validate.contact-min.js?ver=29921208\" charset=\"utf-8\"></script>\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/plugins/validation/js/jquery.validate.methods.contact-min.js?ver=29921208\" charset=\"utf-8\"></script>\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/plugins/validation/lang/zh_CN-min.js?ver=29921208\" charset=\"utf-8\"></script>\r\n<script type=\"text/javascript\">\r\n\tjQuery(function($){\r\n\t\t$('[data-toggle*=\"validation\"]').trigger(\"validation\");\r\n\t});\r\n</script>\r\n\r\n\t\t<link rel=\"stylesheet\" type=\"text/css\" href=\"/zftal-ui-v5-1.0.2/assets/plugins/backdrop/css/jquery.backdrop-1.0.0.css?ver=29921208\">\r\n<script type=\"text/javascript\" src=\"/zftal-ui-v5-1.0.2/assets/plugins/backdrop/jquery.backdrop-min.js?ver=29921208\" charset=\"utf-8\"></script>\r\n\t<style type=\"text/css\">\r\n\t\ttd.td_wrap {word-wrap: break-word; word-break: break-all;}\r\n\t\t#gbox_sycjlrtabGrid {display:none}\r\n\t\t.timetable1 .timetable_con .title1 {\r\n\t\t\tcolor: #666666;\r\n\t\t\tfont:  13px/20px SimSun;\r\n\t\t\tdisplay: block;\r\n\t\t\twidth: 100%;\r\n\t\t}\r\n\t\t.timetable .timetable_con .title1 {\r\n\t\t\tcolor: #666666;\r\n\t\t\tfont: 13px/20px SimSun;\r\n\t\t\tdisplay: block;\r\n\t\t\twidth: 250px;\r\n\t\t\tfloat: left;\r\n\t\t}\r\n\t</style>\r\n\t<script type=\"text/javascript\">\r\n\t\tvar language=localStorage.getItem('language');\r\n\t\tvar kbylmrxsfs = $.founded('1') ? '1':'0';\r\n\t\tvar kbjcxfsfxsqsjssj = $.founded('0') ? '0':'0';\r\n\t\t// 相同课程合并\r\n\t\tvar xtkchb = $.founded('0') ? '0' : \"\";\r\n\t</script>\r\n\t\r\n</head>\r\n<body>\r\n<input type=\"hidden\" id=\"pkey\" name=\"pkey\" value=\"\">\r\n<input type=\"hidden\" id=\"kqhjs\" name=\"kqhjs\" value=\"0\">\r\n\r\n<input type=\"hidden\" id=\"shyjsfbt\" name=\"shyjsfbt\" value=\"0\">\r\n<input type=\"hidden\" id=\"plshyjsfbt\" name=\"plshyjsfbt\" value=\"\">\r\n<input type=\"hidden\" id=\"localeKey\" name=\"localeKey\" value=\"zh_CN\">\r\n<input type=\"hidden\" id=\"csrftoken\" name=\"csrftoken\" value=\"00000000-0000-0000-0000-000000000000\">\r\n<input type=\"hidden\" id=\"cdTsxx\" name=\"cdTsxx\" value=\"-zfsplit-\">\r\n<input type=\"hidden\" id=\"wjylSfkf\" name=\"wjylSfkf\" value=\"0\">\r\n<input type=\"hidden\" id=\"dingdingbj\" name=\"dingdingbj\" value=\"\">\r\n<input type=\"hidden\" id=\"pageNumber\" name=\"pageNumber\" value=\"15\">\r\n<input type=\"hidden\" id=\"sfsygdgdt\" name=\"sfsygdgdt\" value=\"\">\r\n<input type=\"hidden\" id=\"jysqkkxyjys\" name=\"jysqkkxyjys\" value=\"\">\r\n<input type=\"hidden\" id=\"sfaxbgljg\" name=\"sfaxbgljg\" value=\"0\">\r\n<input type=\"hidden\" id=\"sfasyglxs\" name=\"sfasyglxs\" value=\"0\">\r\n<input type=\"hidden\" id=\"bbxtlx\" name=\"bbxtlx\" value=\"\">\r\n<input type=\"hidden\" id=\"kkxydejmc\" name=\"kkxydejmc\" value=\"教研室\">\r\n<input type=\"hidden\" id=\"jsdermc\" name=\"jsdermc\" value=\"教研室\">\r\n<input type=\"hidden\" id=\"sfkfzts\" name=\"sfkfzts\" value=\"0\">\r\n<input type=\"hidden\" id=\"sycdbjfs\" name=\"sycdbjfs\" value=\"1\">\r\n\r\n<div id=\"mobile-div\" style=\"display:none\"></div>\r\n\r\n\t<!-- 头部 开始 -->\r\n\t<header class=\"navbar-inverse top2\" id=\"show-head\">\r\n\t\t<div class=\"container\" id=\"navbar_container\">\r\n\t\t\t<!-- 判断是否可切换角色 -->\r\n\t\t\t\r\n\t\t\t\t\t<div class=\"container\">\r\n\t\t\t<div class=\"navbar-header\">\r\n\t\t\t\t<button class=\"navbar-toggle\" type=\"button\" data-toggle=\"collapse\" data-target=\".bs-navbar-collapse\">\r\n\t\t\t\t\t<span class=\"sr-only\"> 个人课表查询</span> \r\n\t\t\t\t\t<span class=\"icon-bar\"></span> \r\n\t\t\t\t\t<span class=\"icon-bar\"></span> \r\n\t\t\t\t\t<span class=\"icon-bar\"></span>\r\n\t\t\t\t</button>\r\n\t\t\t\t<a href=\"#\" id=\"topButton\" class=\"navbar-brand\" onclick=\"onClickMenu('/kbcx/xskbcx_cxXskbcxIndex.html','N2151')\">\r\n\t\t\t\t\t个人课表查询\r\n\t\t\t\t</a>\r\n\t\t\t\t<script type=\"text/javascript\">\r\n\t\t\t\t\tdocument.title=\"个人课表查询\";\r\n\t\t\t\t</script>\r\n\t\t\t</div>\r\n\t\t</div>\r\n<!-- navbar-end  -->\r\n\t\t</div>\r\n\t</header>\r\n\t<script>\r\n\t\tif(window.self !== window.top){\r\n\t\t\t $('body').css({\r\n\t\t\t\t\"background\": \"#fff\"\r\n\t\t\t})\r\n\t\t\t$('body').find('.navbar-inverse').hide();\r\n\t\t}\r\n\t</script>\r\n\t\r\n\t<!--头部 结束 -->\r\n\t<div style=\"width: 100%; padding: 0px; margin: 0px;\" id=\"bodyContainer\">\r\n\t\t<!-- requestMap中的参数为系统级别控制参数，请勿删除 -->\r\n\t\t<form id=\"requestMap\">\r\n\t\t\t <input type=\"hidden\" id=\"sessionUserKey\" value=\"2025000001\">\r\n\t\t\t \r\n\t\t\t \t<input type=\"hidden\" id=\"gnmkdmKey\" value=\"N2151\">\r\n\t\t\t \r\n\t\t\t \r\n\t\t\t <input type=\"hidden\" id=\"hidxxdm\" name=\"hidxxdm\" value=\"10447\">\r\n\t\t</form>\r\n\t\t<div class=\"container container-func sl_all_bg\" id=\"yhgnPage\" style=\"min-height: 4719px;\">\r\n\t\t\t<div id=\"innerContainer\">\r\n\t\t\t\t<!-- 放置页面显示内容 -->\r\n\t\t\t\t<div class=\"all-mask\" style=\"position: fixed; top: 0; left: 0; z-index: 99; background: #f7f7f7;\"></div>\r\n\t\t\t\t\r\n\r\n<!-- 验证码相关代码 -->\r\n\r\n<!-- éªè¯ç ç¸å³js -->\r\n<script type=\"text/javascript\" src=\"/jwglxt/js/globalweb/comp/captcha/captcha.js?ver=29921208\"></script>\r\n<input type=\"hidden\" id=\"xxdm\" name=\"xxdm\" value=\"10447\">\r\n<input type=\"hidden\" id=\"kbddsfxsxq\" name=\"kbddsfxsxq\" value=\"2\">\r\n<input type=\"hidden\" id=\"cxwjfysqfkg\" name=\"cxwjfysqfkg\" value=\"0\">\r\n<input type=\"hidden\" id=\"dcclbh\" name=\"dcclbh\" value=\"JW_N2151_XSKBCX\">\r\n<input type=\"hidden\" id=\"dcclbh2\" name=\"dcclbh2\" value=\"JW_N2151_KFXSYKBCX\">\r\n<input type=\"hidden\" name=\"kbylsfxsdj\" value=\"0\" id=\"kbylsfxsdj\">\r\n<input type=\"hidden\" name=\"kbdjmsxsfs\" value=\"1\" id=\"kbdjmsxsfs\">\r\n<input type=\"hidden\" name=\"gnmkdm\" value=\"N2151\" id=\"gnmkdm\">\r\n<input type=\"hidden\" name=\"kbsfxslh\" value=\"0\" id=\"kbsfxslh\">\r\n<input type=\"hidden\" name=\"xskbcxsfklsx\" value=\"1\" id=\"xskbcxsfklsx\">\r\n<input type=\"hidden\" name=\"kbylsfxstb\" value=\"1\" id=\"kbylsfxstb\">\r\n<input type=\"hidden\" name=\"exceltopdf\" value=\"0\" id=\"exceltopdf\">\r\n<input type=\"hidden\" name=\"kbsfxsxqbzxx\" value=\"0\" id=\"kbsfxsxqbzxx\">\r\n<input type=\"hidden\" name=\"kbxfkcxswz\" value=\"0\" id=\"kbxfkcxswz\">\r\n<input type=\"hidden\" name=\"kbpdfsfkyl\" value=\"0\" id=\"kbpdfsfkyl\">\r\n<input type=\"hidden\" name=\"sfkckcd\" id=\"sfkckcd\" value=\"1\">\r\n        \r\n<form id=\"ajaxForm\" name=\"form\" onsubmit=\"return false;\" action=\"/jwglxt/kbcx/xskbcx_cxXskbcxIndex.html\" method=\"post\" class=\"form-horizontal sl_all_form sl_all_bg\" style=\"margin-bottom:12px;\" data-toggle=\"validation\" role=\"form\" novalidate=\"novalidate\">\r\n<div class=\"row\">\r\n\t<div class=\"col-md-4 col-sm-5\">\r\n\t\t<div class=\"form-group\">\r\n\t\t\t<label for=\"\" class=\"col-sm-4 control-label\" id=\"xn\"><span style=\"color:red;\">*</span>学年</label>\r\n\t\t\t<div class=\"col-sm-8\">\r\n\t\t\t\t<select name=\"xnm\" id=\"xnm\" class=\"form-control chosen-select\" validate=\"{required:true}\">\r\n    <option value=\"\">---请选择---</option>\r\n    <option value=\"2031\">2031-2032</option>\r\n    <option value=\"2030\">2030-2031</option>\r\n    <option value=\"2029\">2029-2030</option>\r\n    <option value=\"2028\">2028-2029</option>\r\n    <option value=\"2027\">2027-2028</option>\r\n    <option value=\"2026\" selected=\"selected\">2026-2027</option>\r\n    <option value=\"2025\">2025-2026</option>\r\n    <option value=\"2024\">2024-2025</option>\r\n    <option value=\"2023\">2023-2024</option>\r\n    <option value=\"2022\">2022-2023</option>\r\n    <option value=\"2021\">2021-2022</option>\r\n    <option value=\"2020\">2020-2021</option>\r\n    <option value=\"2019\">2019-2020</option>\r\n    <option value=\"2018\">2018-2019</option>\r\n    <option value=\"2017\">2017-2018</option>\r\n    <option value=\"2016\">2016-2017</option>\r\n    <option value=\"2015\">2015-2016</option>\r\n    <option value=\"2014\">2014-2015</option>\r\n    <option value=\"2013\">2013-2014</option>\r\n    <option value=\"2012\">2012-2013</option>\r\n\r\n\r\n</select>\r\n\r\n\r\n\t\t\t</div>\r\n\t\t</div>\r\n\t</div>\r\n\t<div class=\"col-md-4 col-sm-5\">\r\n\t\t<div class=\"form-group\">\r\n\t\t\t<label for=\"\" class=\"col-sm-4 control-label\" id=\"xq\"><span style=\"color:red;\">*</span>学期</label>\r\n\t\t\t<div class=\"col-sm-8\">\r\n\t\t\t\t<select name=\"xqm\" id=\"xqm\" class=\"form-control chosen-select\" validate=\"{required:true}\">\r\n    <option value=\"\">---请选择---</option>\r\n    <option value=\"3\" selected=\"selected\">1</option>\r\n    <option value=\"12\">2</option>\r\n    <option value=\"16\">3</option>\r\n\r\n\r\n</select>\r\n\r\n\r\n\t\t\t</div>\r\n\t\t</div>\r\n\t</div>\r\n\t\r\n\t\r\n\t\r\n\t<div class=\"col-md-12 col-sm-12\"><div class=\"form-group\"><div class=\"col-sm-12\">\r\n\t\t<button type=\"button\" class=\"btn btn-primary btn-sm pull-right\" id=\"search_go\"><span class=\"bigger-120 glyphicon glyphicon-search\"></span> 查询</button>\r\n\t</div></div></div>\r\n</div>\r\n<script type=\"text/javascript\">\r\n\t$(\"#xnm,#xqm\").find(\"option:eq(0)\").text(\"---\"+$.i18n.jwglxt[\"choose\"]+\"---\");\r\n\t$('.chosen-select').trigger(\"chosen\");\r\n</script>\r\n</form>\r\n\r\n\r\n\r\n\t\r\n\t\r\n\t\t<div class=\"row sl_add_btn\">\r\n\t\t\t<div class=\"col-sm-12\">\r\n\t\t\t\t<div class=\"pull-left\" style=\"margin-left: 10px; margin-top: 10px;\">\r\n\t\t\t\t\t\r\n\t\t\t\t</div>\r\n\t\t\t\t<div class=\"btn-toolbar pull-right\" role=\"toolbar\" id=\"tb\" style=\"z-index: 1060;\">\r\n\t\t\t\t\t\r\n\t\t\t\t\t\r\n\t\t\t\t\t\r\n\t\t\t\t\t\r\n\t\t\t\t\t\t<button type=\"button\" class=\"btn btn-default\" id=\"shcPDF\" data-type=\"list\"><span class=\"bigger-120 glyphicon glyphicon-print\"> 输出PDF</span></button>\r\n\t\t\t\t\t\t<button type=\"button\" class=\"btn btn-default\" href=\"#table1\" role=\"tab\" data-toggle=\"tab\" data-type=\"table\"><span class=\"bigger-120 glyphicon glyphicon-th-large\"></span> 表格</button>\r\n\t\t\t\t\t\t\r\n\t\t\t\t\t\t\t<button type=\"button\" class=\"btn btn-default btn-primary\" href=\"#table2\" role=\"tab\" data-toggle=\"tab\" data-type=\"list\"><span class=\"bigger-120 glyphicon glyphicon-align-justify\"></span> 列表</button>\r\n\t\t\t\t\t\t\r\n\t\t\t\t\t\r\n\t\t\t\t</div><div></div>\r\n\t\t\t</div>\r\n\t\t</div>\r\n\t\t<div id=\"tableSj\"></div>\r\n\t\t<div id=\"tableQt\"></div>\r\n\t\t<div id=\"tableJx\"></div>\r\n\t\t\r\n\t\t\r\n\t\t\t<div class=\"tab-content\" id=\"ylkbTable\">\r\n\t\t\r\n\t\t\t\r\n\t\t\t\r\n\t\t\t\t<div class=\"tab-pane fade\" id=\"table1\" style=\"\"><table id=\"kbgrid_table_0\" class=\"table table-hover table-bordered text-center timetable1\" style=\"width:98%;margin-left:10px\"><tbody><tr><td colspan=\"9\"><div class=\"timetable_title\"><h6 class=\"pull-left\">2026-2027学年第1学期</h6>示例同学的课表<h6 class=\"pull-right\">　学号：2025000001</h6></div><div><span class=\"pull-left\">★-讲课◆-实验○-讨论◇-上机●-实习</span><span class=\"pull-right\"><font color=\"red\" size=\"3\"><b>注：</b></font><font color=\"red\" size=\"3\"><i>红色斜体为待筛选</i></font>，<font color=\"blue\" size=\"3\">蓝色为已选上</font></span></div></td></tr><tr><td width=\"7.5%\"><span class=\"time\">时间段</span></td><td width=\"5%\"><span class=\"time\">节次</span></td><td width=\"12.5%\"><span class=\"time\">星期一</span></td><td width=\"12.5%\"><span class=\"time\">星期二</span></td><td width=\"12.5%\"><span class=\"time\">星期三</span></td><td width=\"12.5%\"><span class=\"time\">星期四</span></td><td width=\"12.5%\"><span class=\"time\">星期五</span></td><td width=\"12.5%\"><span class=\"time\">星期六</span></td><td width=\"12.5%\"><span class=\"time\">星期日</span></td></tr><tr><td rowspan=\"4\"><span class=\"time\">上午</span></td><td><span class=\"festival\">1</span></td><td rowspan=\"2\" id=\"1-1\" class=\"td_wrap\"><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">计算机网络★</font></span><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"节/周\"><font color=\"blue\"><span class=\"glyphicon glyphicon-time\"></span></font></span><font color=\"blue\"> (1-2节)1-16周</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"上课地点\"><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span></font></span><font color=\"blue\">   西10-C125</font></p><font color=\"blue\"> </font><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教师 \"><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span></font></span><font color=\"blue\"> 于承敏</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班名称\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> (2026-2027-1)-1752232209-1701</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> 2025级网络工程08班;2025级网络工程09班</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"考核方式\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 未安排</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"选课备注\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\">  </font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"课程学时组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 讲课:48</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"周学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 3</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"总学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 54</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"学分\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 3.0</font></p></div></td><td rowspan=\"1\" id=\"2-1\" class=\"td_wrap\"></td><td rowspan=\"2\" id=\"3-1\" class=\"td_wrap\"><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">计算机网络★</font></span><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"节/周\"><font color=\"blue\"><span class=\"glyphicon glyphicon-time\"></span></font></span><font color=\"blue\"> (1-2节)2-16周(双)</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"上课地点\"><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span></font></span><font color=\"blue\">   西10-C121</font></p><font color=\"blue\"> </font><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教师 \"><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span></font></span><font color=\"blue\"> 于承敏</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班名称\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> (2026-2027-1)-1752232209-1701</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> 2025级网络工程08班;2025级网络工程09班</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"考核方式\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 未安排</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"选课备注\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\">  </font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"课程学时组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 讲课:48</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"周学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 3</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"总学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 54</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"学分\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 3.0</font></p></div></td><td rowspan=\"2\" id=\"4-1\" class=\"td_wrap\"><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">数据结构★</font></span><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"节/周\"><font color=\"blue\"><span class=\"glyphicon glyphicon-time\"></span></font></span><font color=\"blue\"> (1-2节)1-12周</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"上课地点\"><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span></font></span><font color=\"blue\">   西10-C125</font></p><font color=\"blue\"> </font><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教师 \"><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span></font></span><font color=\"blue\"> 韩玉艳</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班名称\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> (2026-2027-1)-1752232208-1701</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> 2025级网络工程08班;2025级网络工程09班</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"考核方式\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 未安排</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"选课备注\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\">  </font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"课程学时组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 讲课:48</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"周学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 3</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"总学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 54</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"学分\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 3.0</font></p></div></td><td rowspan=\"2\" id=\"5-1\" class=\"td_wrap\"><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">毛泽东思想和中国特色社会主义理论体系概论★</font></span><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"节/周\"><font color=\"blue\"><span class=\"glyphicon glyphicon-time\"></span></font></span><font color=\"blue\"> (1-2节)1-16周</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"上课地点\"><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span></font></span><font color=\"blue\">   西10-C124</font></p><font color=\"blue\"> </font><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教师 \"><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span></font></span><font color=\"blue\"> 马凯</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班名称\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> (2026-2027-1)-0301132206-1705</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> 2025级网络工程08班;2025级网络工程09班</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"考核方式\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 考试</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"选课备注\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\">  </font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"课程学时组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 讲课:32,实习:16</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"周学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 2</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"总学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 32</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"学分\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 3.0</font></p></div></td><td rowspan=\"1\" id=\"6-1\" class=\"td_wrap\"></td><td rowspan=\"1\" id=\"7-1\" class=\"td_wrap\"></td></tr><tr><td><span class=\"festival\">2</span></td><td rowspan=\"1\" id=\"2-2\" class=\"td_wrap\"></td><td rowspan=\"1\" id=\"6-2\" class=\"td_wrap\"></td><td rowspan=\"1\" id=\"7-2\" class=\"td_wrap\"></td></tr><tr><td><span class=\"festival\">3</span></td><td rowspan=\"2\" id=\"1-3\" class=\"td_wrap\"><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">公共体育（排球1）★</font></span><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"节/周\"><font color=\"blue\"><span class=\"glyphicon glyphicon-time\"></span></font></span><font color=\"blue\"> (3-4节)1-18周</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"上课地点\"><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span></font></span><font color=\"blue\">   西校区南排球场</font></p><font color=\"blue\"> </font><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教师 \"><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span></font></span><font color=\"blue\"> 彭鑫</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班名称\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> (2026-2027-1)-0501112202-13</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> 2025</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"考核方式\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 未安排</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"选课备注\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\">  </font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"课程学时组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 讲课:36</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"周学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 2</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"总学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 36</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"学分\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 1.0</font></p></div></td><td rowspan=\"1\" id=\"2-3\" class=\"td_wrap\"></td><td rowspan=\"2\" id=\"3-3\" class=\"td_wrap\"><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">Web前端技术（上机）◇</font></span><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"节/周\"><font color=\"blue\"><span class=\"glyphicon glyphicon-time\"></span></font></span><font color=\"blue\"> (3-4节)1-16周</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"上课地点\"><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span></font></span><font color=\"blue\">   综合实验楼A405</font></p><font color=\"blue\"> </font><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教师 \"><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span></font></span><font color=\"blue\"> 王存刚</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班名称\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> (2026-2027-1)-1753332201-1701</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> 2025级网络工程08班;2025级网络工程09班</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"考核方式\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 未安排</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"选课备注\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\">  </font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"课程学时组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 上机:48</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"周学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 3</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"总学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 54</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"学分\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 1.5</font></p></div></td><td rowspan=\"1\" id=\"4-3\" class=\"td_wrap\"></td><td rowspan=\"2\" id=\"5-3\" class=\"td_wrap\"><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">Web前端技术（上机）◇</font></span><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"节/周\"><font color=\"blue\"><span class=\"glyphicon glyphicon-time\"></span></font></span><font color=\"blue\"> (3-4节)1-15周(单)</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"上课地点\"><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span></font></span><font color=\"blue\">   综合实验楼A405</font></p><font color=\"blue\"> </font><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教师 \"><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span></font></span><font color=\"blue\"> 王存刚</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班名称\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> (2026-2027-1)-1753332201-1701</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> 2025级网络工程08班;2025级网络工程09班</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"考核方式\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 未安排</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"选课备注\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\">  </font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"课程学时组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 上机:48</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"周学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 3</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"总学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 54</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"学分\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 1.5</font></p></div><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">线性代数★</font></span><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"节/周\"><font color=\"blue\"><span class=\"glyphicon glyphicon-time\"></span></font></span><font color=\"blue\"> (3-4节)2-16周(双)</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"上课地点\"><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span></font></span><font color=\"blue\">   西10-C121</font></p><font color=\"blue\"> </font><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教师 \"><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span></font></span><font color=\"blue\"> 任晓慧</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班名称\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> (2026-2027-1)-1702132203-1701</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> 2025级网络工程08班;2025级网络工程09班</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"考核方式\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 未安排</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"选课备注\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\">  </font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"课程学时组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 讲课:48</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"周学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 3</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"总学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 54</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"学分\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 3.0</font></p></div></td><td rowspan=\"1\" id=\"6-3\" class=\"td_wrap\"></td><td rowspan=\"1\" id=\"7-3\" class=\"td_wrap\"></td></tr><tr><td><span class=\"festival\">4</span></td><td rowspan=\"1\" id=\"2-4\" class=\"td_wrap\"></td><td rowspan=\"1\" id=\"4-4\" class=\"td_wrap\"></td><td rowspan=\"1\" id=\"6-4\" class=\"td_wrap\"></td><td rowspan=\"1\" id=\"7-4\" class=\"td_wrap\"></td></tr><tr><td rowspan=\"4\"><span class=\"time\">下午</span></td><td><span class=\"festival\">5</span></td><td rowspan=\"2\" id=\"1-5\" class=\"td_wrap\"><div class=\"timetable_con text-left\"><u class=\"title showJxbtkjl\" data-jxb_id=\"53C9BAE1BA378108E0631120FF0AC116\" style=\"cursor: pointer;\"><font color=\"blue\">【调】马克思主义基本原理★</font></u><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"节/周\"><font color=\"blue\"><span class=\"glyphicon glyphicon-time\"></span></font></span><font color=\"blue\"> (5-6节)1-2周,4-16周</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"上课地点\"><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span></font></span><font color=\"blue\">   西10-C120</font></p><font color=\"blue\"> </font><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教师 \"><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span></font></span><font color=\"blue\"> 张赞民</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班名称\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> (2026-2027-1)-0301132203-1705</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> 2025级网络工程08班;2025级网络工程09班</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"考核方式\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 考试</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"选课备注\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\">  </font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"课程学时组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 讲课:32,实习:16</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"周学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 2</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"总学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 32</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"学分\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 3.0</font></p></div></td><td rowspan=\"2\" id=\"2-5\" class=\"td_wrap\"><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">大学英语（三）★</font></span><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"节/周\"><font color=\"blue\"><span class=\"glyphicon glyphicon-time\"></span></font></span><font color=\"blue\"> (5-6节)1-16周</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"上课地点\"><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span></font></span><font color=\"blue\">   西8-413</font></p><font color=\"blue\"> </font><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教师 \"><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span></font></span><font color=\"blue\"> 闫咏梅</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班名称\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> (2026-2027-1)-1301132207-1701</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> 2025级网络工程08班;2025级网络工程09班</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"考核方式\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 未安排</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"选课备注\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\">  </font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"课程学时组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 讲课:32</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"周学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 2</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"总学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 32</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"学分\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 2.0</font></p></div></td><td rowspan=\"2\" id=\"3-5\" class=\"td_wrap\"><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">线性代数★</font></span><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"节/周\"><font color=\"blue\"><span class=\"glyphicon glyphicon-time\"></span></font></span><font color=\"blue\"> (5-6节)1-16周</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"上课地点\"><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span></font></span><font color=\"blue\">   西10-C125</font></p><font color=\"blue\"> </font><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教师 \"><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span></font></span><font color=\"blue\"> 任晓慧</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班名称\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> (2026-2027-1)-1702132203-1701</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> 2025级网络工程08班;2025级网络工程09班</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"考核方式\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 未安排</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"选课备注\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\">  </font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"课程学时组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 讲课:48</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"周学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 3</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"总学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 54</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"学分\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 3.0</font></p></div></td><td rowspan=\"1\" id=\"4-5\" class=\"td_wrap\"></td><td rowspan=\"2\" id=\"5-5\" class=\"td_wrap\"><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">数据结构★</font></span><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"节/周\"><font color=\"blue\"><span class=\"glyphicon glyphicon-time\"></span></font></span><font color=\"blue\"> (5-6节)1-12周</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"上课地点\"><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span></font></span><font color=\"blue\">   西10-C125</font></p><font color=\"blue\"> </font><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教师 \"><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span></font></span><font color=\"blue\"> 韩玉艳</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班名称\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> (2026-2027-1)-1752232208-1701</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> 2025级网络工程08班;2025级网络工程09班</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"考核方式\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 未安排</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"选课备注\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\">  </font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"课程学时组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 讲课:48</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"周学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 3</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"总学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 54</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"学分\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 3.0</font></p></div></td><td rowspan=\"1\" id=\"6-5\" class=\"td_wrap\"></td><td rowspan=\"1\" id=\"7-5\" class=\"td_wrap\"></td></tr><tr><td><span class=\"festival\">6</span></td><td rowspan=\"1\" id=\"4-6\" class=\"td_wrap\"></td><td rowspan=\"1\" id=\"6-6\" class=\"td_wrap\"></td><td rowspan=\"1\" id=\"7-6\" class=\"td_wrap\"></td></tr><tr><td><span class=\"festival\">7</span></td><td rowspan=\"1\" id=\"1-7\" class=\"td_wrap\"></td><td rowspan=\"1\" id=\"2-7\" class=\"td_wrap\"></td><td rowspan=\"2\" id=\"3-7\" class=\"td_wrap\"><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">计算机组成原理★</font></span><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"节/周\"><font color=\"blue\"><span class=\"glyphicon glyphicon-time\"></span></font></span><font color=\"blue\"> (7-8节)2-14周(双)</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"上课地点\"><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span></font></span><font color=\"blue\">   西10-C121</font></p><font color=\"blue\"> </font><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教师 \"><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span></font></span><font color=\"blue\"> 张民</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班名称\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> (2026-2027-1)-1752232206-1701</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> 2025级网络工程08班;2025级网络工程09班</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"考核方式\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 未安排</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"选课备注\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\">  </font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"课程学时组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 讲课:44,上机:8</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"周学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 3</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"总学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 54</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"学分\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 3.0</font></p></div></td><td rowspan=\"1\" id=\"4-7\" class=\"td_wrap\"></td><td rowspan=\"1\" id=\"5-7\" class=\"td_wrap\"></td><td rowspan=\"1\" id=\"6-7\" class=\"td_wrap\"></td><td rowspan=\"1\" id=\"7-7\" class=\"td_wrap\"></td></tr><tr><td><span class=\"festival\">8</span></td><td rowspan=\"1\" id=\"1-8\" class=\"td_wrap\"></td><td rowspan=\"1\" id=\"2-8\" class=\"td_wrap\"></td><td rowspan=\"1\" id=\"4-8\" class=\"td_wrap\"></td><td rowspan=\"1\" id=\"5-8\" class=\"td_wrap\"></td><td rowspan=\"1\" id=\"6-8\" class=\"td_wrap\"></td><td rowspan=\"1\" id=\"7-8\" class=\"td_wrap\"></td></tr><tr><td rowspan=\"2\"><span class=\"time\">晚上</span></td><td><span class=\"festival\">9</span></td><td rowspan=\"2\" id=\"1-9\" class=\"td_wrap\"><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">计算机组成原理★</font></span><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"节/周\"><font color=\"blue\"><span class=\"glyphicon glyphicon-time\"></span></font></span><font color=\"blue\"> (9-10节)1-15周</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"上课地点\"><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span></font></span><font color=\"blue\">   西10-C121</font></p><font color=\"blue\"> </font><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教师 \"><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span></font></span><font color=\"blue\"> 张民</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班名称\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> (2026-2027-1)-1752232206-1701</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> 2025级网络工程08班;2025级网络工程09班</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"考核方式\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 未安排</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"选课备注\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\">  </font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"课程学时组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 讲课:44,上机:8</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"周学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 3</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"总学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 54</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"学分\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 3.0</font></p></div><div class=\"timetable_con text-left\"><u class=\"title showJxbtkjl\" data-jxb_id=\"53C9BAE1BA378108E0631120FF0AC116\" style=\"cursor: pointer;\"><font color=\"blue\">【调】马克思主义基本原理★</font></u><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"节/周\"><font color=\"blue\"><span class=\"glyphicon glyphicon-time\"></span></font></span><font color=\"blue\"> (9-10节)3周</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"上课地点\"><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span></font></span><font color=\"blue\">   西10-C120</font></p><font color=\"blue\"> </font><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教师 \"><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span></font></span><font color=\"blue\"> 张赞民</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班名称\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> (2026-2027-1)-0301132203-1705</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> 2025级网络工程08班;2025级网络工程09班</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"考核方式\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 考试</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"选课备注\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\">  </font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"课程学时组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 讲课:32,实习:16</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"周学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 2</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"总学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 32</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"学分\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 3.0</font></p></div></td><td rowspan=\"2\" id=\"2-9\" class=\"td_wrap\"><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">中国共产党历史★</font></span><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"节/周\"><font color=\"blue\"><span class=\"glyphicon glyphicon-time\"></span></font></span><font color=\"blue\"> (9-10节)1-8周</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"上课地点\"><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span></font></span><font color=\"blue\">   西3-C121</font></p><font color=\"blue\"> </font><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教师 \"><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span></font></span><font color=\"blue\"> 董怀良</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班名称\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> (2026-2027-1)-0301212101-0302</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> 无</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"考核方式\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 未安排</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"选课备注\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\">  </font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"课程学时组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 讲课:18</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"周学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 1</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"总学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 8</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"学分\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 1.0</font></p></div><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">形势与政策（三）★</font></span><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"节/周\"><font color=\"blue\"><span class=\"glyphicon glyphicon-time\"></span></font></span><font color=\"blue\"> (9-10节)14-17周</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"上课地点\"><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span></font></span><font color=\"blue\">   西11-C107</font></p><font color=\"blue\"> </font><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教师 \"><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span></font></span><font color=\"blue\"> 孟庆溥</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班名称\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> (2026-2027-1)-0301132205-1706</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> 2025级网络工程08班;2025级网络工程09班</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"考核方式\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 未安排</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"选课备注\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\">  </font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"课程学时组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 讲课:4,实习:4</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"周学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 2</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"总学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 8</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"学分\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 0.5</font></p></div></td><td rowspan=\"1\" id=\"3-9\" class=\"td_wrap\"></td><td rowspan=\"2\" id=\"4-9\" class=\"td_wrap\"><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">地缘政治学★</font></span><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"节/周\"><font color=\"blue\"><span class=\"glyphicon glyphicon-time\"></span></font></span><font color=\"blue\"> (9-10节)1-16周</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"上课地点\"><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span></font></span><font color=\"blue\">   东4-C302</font></p><font color=\"blue\"> </font><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教师 \"><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span></font></span><font color=\"blue\"> 于娜,康建军</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班名称\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> (2026-2027-1)-14012207-01</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"教学班组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span></font></span><font color=\"blue\"> 无</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"考核方式\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 未安排</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"选课备注\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 地缘政治线上+线下通识课-QQ群号1054118374</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"课程学时组成\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 讲课:32</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"周学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 2</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"总学时\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 32</font></p><p><span data-toggle=\"tooltip\" data-placement=\"top\" title=\"学分\"><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span></font></span><font color=\"blue\"> 2.0</font></p></div></td><td rowspan=\"1\" id=\"5-9\" class=\"td_wrap\"></td><td rowspan=\"1\" id=\"6-9\" class=\"td_wrap\"></td><td rowspan=\"1\" id=\"7-9\" class=\"td_wrap\"></td></tr><tr><td><span class=\"festival\">10</span></td><td rowspan=\"1\" id=\"3-10\" class=\"td_wrap\"></td><td rowspan=\"1\" id=\"5-10\" class=\"td_wrap\"></td><td rowspan=\"1\" id=\"6-10\" class=\"td_wrap\"></td><td rowspan=\"1\" id=\"7-10\" class=\"td_wrap\"></td></tr><tr><td colspan=\"9\" style=\"text-align:left;\"><div class=\"timetable_title\"><span class=\"red\" style=\"font: normal 18px/25px microsoft YaHei;\">实践课程：</span><span style=\"font:  18px/25px SimSun;\">数据结构课程设计（课程设计）●马鸣啸(共18周)/1-18周;计算机网络课程设计（课程设计）●于承敏(共18周)/1-18周;</span><br></div></td></tr></tbody></table></div>\r\n\t\t\t\t<div class=\"tab-pane fade active in\" id=\"table2\"><table id=\"kblist_table\" class=\"table table-hover table-bordered text-center timetable\"><tbody><tr><td colspan=\"4\"><div class=\"timetable_title\"><h6 class=\"pull-left\">2026-2027学年第1学期</h6>示例同学的课表<h6 class=\"pull-right\">　学号：2025000001</h6></div><div><span class=\"pull-left\">★-讲课◆-实验○-讨论◇-上机●-实习</span><span class=\"pull-right\"><font color=\"red\" size=\"3\"><b>注：</b></font><font color=\"red\" size=\"3\"><i>红色斜体为待筛选</i></font>，<font color=\"blue\" size=\"3\">蓝色为已选上</font></span></div></td></tr><tr class=\"tbody_head\"><td>星期</td><td width=\"70px\">节次</td><td>课表信息</td></tr></tbody><tbody id=\"xq_1\" style=\"\"><tr><td id=\"xq_rowspan_1\" rowspan=\"6\" width=\"50\"><span class=\"week\">星期一</span></td></tr><tr><td id=\"jc_1-1-2\" rowspan=\"1\"><span class=\"festival\">1-2</span></td><td><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">计算机网络★</font></span><p><font color=\"blue\"><span class=\"glyphicon glyphicon-calendar\"></span> 周数：1-16周</font><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span> 上课地点：西10-C125 </font><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span> 教师 ：于承敏</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班：(2026-2027-1)-1752232209-1701</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班组成：2025级网络工程08班;2025级网络工程09班</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 考核方式：未安排</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 选课备注： </font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 课程学时组成：讲课:48</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 周学时：3</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 总学时：54</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 学分：3.0</font></p></div></td></tr><tr><td id=\"jc_1-3-4\" rowspan=\"1\"><span class=\"festival\">3-4</span></td><td><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">公共体育（排球1）★</font></span><p><font color=\"blue\"><span class=\"glyphicon glyphicon-calendar\"></span> 周数：1-18周</font><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span> 上课地点：西校区南排球场 </font><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span> 教师 ：彭鑫</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班：(2026-2027-1)-0501112202-13</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班组成：2025</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 考核方式：未安排</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 选课备注： </font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 课程学时组成：讲课:36</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 周学时：2</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 总学时：36</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 学分：1.0</font></p></div></td></tr><tr><td id=\"jc_1-5-6\" rowspan=\"1\"><span class=\"festival\">5-6</span></td><td><div class=\"timetable_con text-left\"><u class=\"title showJxbtkjl\" data-jxb_id=\"53C9BAE1BA378108E0631120FF0AC116\" style=\"cursor: pointer;\"><font color=\"blue\">【调】马克思主义基本原理★</font></u><p><font color=\"blue\"><span class=\"glyphicon glyphicon-calendar\"></span> 周数：1-2周,4-16周</font><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span> 上课地点：西10-C120 </font><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span> 教师 ：张赞民</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班：(2026-2027-1)-0301132203-1705</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班组成：2025级网络工程08班;2025级网络工程09班</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 考核方式：考试</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 选课备注： </font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 课程学时组成：讲课:32,实习:16</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 周学时：2</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 总学时：32</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 学分：3.0</font></p></div></td></tr><tr><td id=\"jc_1-9-10\" rowspan=\"2\"><span class=\"festival\">9-10</span></td><td><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">计算机组成原理★</font></span><p><font color=\"blue\"><span class=\"glyphicon glyphicon-calendar\"></span> 周数：1-15周</font><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span> 上课地点：西10-C121 </font><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span> 教师 ：张民</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班：(2026-2027-1)-1752232206-1701</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班组成：2025级网络工程08班;2025级网络工程09班</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 考核方式：未安排</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 选课备注： </font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 课程学时组成：讲课:44,上机:8</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 周学时：3</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 总学时：54</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 学分：3.0</font></p></div></td></tr><tr><td><div class=\"timetable_con text-left\"><u class=\"title showJxbtkjl\" data-jxb_id=\"53C9BAE1BA378108E0631120FF0AC116\" style=\"cursor: pointer;\"><font color=\"blue\">【调】马克思主义基本原理★</font></u><p><font color=\"blue\"><span class=\"glyphicon glyphicon-calendar\"></span> 周数：3周</font><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span> 上课地点：西10-C120 </font><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span> 教师 ：张赞民</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班：(2026-2027-1)-0301132203-1705</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班组成：2025级网络工程08班;2025级网络工程09班</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 考核方式：考试</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 选课备注： </font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 课程学时组成：讲课:32,实习:16</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 周学时：2</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 总学时：32</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 学分：3.0</font></p></div></td></tr></tbody><tbody id=\"xq_2\" style=\"\"><tr><td id=\"xq_rowspan_2\" rowspan=\"4\" width=\"50\"><span class=\"week\">星期二</span></td></tr><tr><td id=\"jc_2-5-6\" rowspan=\"1\"><span class=\"festival\">5-6</span></td><td><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">大学英语（三）★</font></span><p><font color=\"blue\"><span class=\"glyphicon glyphicon-calendar\"></span> 周数：1-16周</font><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span> 上课地点：西8-413 </font><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span> 教师 ：闫咏梅</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班：(2026-2027-1)-1301132207-1701</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班组成：2025级网络工程08班;2025级网络工程09班</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 考核方式：未安排</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 选课备注： </font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 课程学时组成：讲课:32</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 周学时：2</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 总学时：32</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 学分：2.0</font></p></div></td></tr><tr><td id=\"jc_2-9-10\" rowspan=\"2\"><span class=\"festival\">9-10</span></td><td><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">中国共产党历史★</font></span><p><font color=\"blue\"><span class=\"glyphicon glyphicon-calendar\"></span> 周数：1-8周</font><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span> 上课地点：西3-C121 </font><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span> 教师 ：董怀良</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班：(2026-2027-1)-0301212101-0302</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班组成：无</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 考核方式：未安排</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 选课备注： </font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 课程学时组成：讲课:18</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 周学时：1</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 总学时：8</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 学分：1.0</font></p></div></td></tr><tr><td><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">形势与政策（三）★</font></span><p><font color=\"blue\"><span class=\"glyphicon glyphicon-calendar\"></span> 周数：14-17周</font><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span> 上课地点：西11-C107 </font><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span> 教师 ：孟庆溥</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班：(2026-2027-1)-0301132205-1706</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班组成：2025级网络工程08班;2025级网络工程09班</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 考核方式：未安排</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 选课备注： </font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 课程学时组成：讲课:4,实习:4</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 周学时：2</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 总学时：8</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 学分：0.5</font></p></div></td></tr></tbody><tbody id=\"xq_3\" style=\"\"><tr><td id=\"xq_rowspan_3\" rowspan=\"5\" width=\"50\"><span class=\"week\">星期三</span></td></tr><tr><td id=\"jc_3-1-2\" rowspan=\"1\"><span class=\"festival\">1-2</span></td><td><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">计算机网络★</font></span><p><font color=\"blue\"><span class=\"glyphicon glyphicon-calendar\"></span> 周数：2-16周(双)</font><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span> 上课地点：西10-C121 </font><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span> 教师 ：于承敏</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班：(2026-2027-1)-1752232209-1701</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班组成：2025级网络工程08班;2025级网络工程09班</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 考核方式：未安排</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 选课备注： </font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 课程学时组成：讲课:48</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 周学时：3</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 总学时：54</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 学分：3.0</font></p></div></td></tr><tr><td id=\"jc_3-3-4\" rowspan=\"1\"><span class=\"festival\">3-4</span></td><td><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">Web前端技术（上机）◇</font></span><p><font color=\"blue\"><span class=\"glyphicon glyphicon-calendar\"></span> 周数：1-16周</font><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span> 上课地点：综合实验楼A405 </font><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span> 教师 ：王存刚</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班：(2026-2027-1)-1753332201-1701</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班组成：2025级网络工程08班;2025级网络工程09班</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 考核方式：未安排</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 选课备注： </font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 课程学时组成：上机:48</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 周学时：3</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 总学时：54</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 学分：1.5</font></p></div></td></tr><tr><td id=\"jc_3-5-6\" rowspan=\"1\"><span class=\"festival\">5-6</span></td><td><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">线性代数★</font></span><p><font color=\"blue\"><span class=\"glyphicon glyphicon-calendar\"></span> 周数：1-16周</font><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span> 上课地点：西10-C125 </font><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span> 教师 ：任晓慧</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班：(2026-2027-1)-1702132203-1701</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班组成：2025级网络工程08班;2025级网络工程09班</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 考核方式：未安排</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 选课备注： </font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 课程学时组成：讲课:48</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 周学时：3</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 总学时：54</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 学分：3.0</font></p></div></td></tr><tr><td id=\"jc_3-7-8\" rowspan=\"1\"><span class=\"festival\">7-8</span></td><td><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">计算机组成原理★</font></span><p><font color=\"blue\"><span class=\"glyphicon glyphicon-calendar\"></span> 周数：2-14周(双)</font><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span> 上课地点：西10-C121 </font><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span> 教师 ：张民</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班：(2026-2027-1)-1752232206-1701</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班组成：2025级网络工程08班;2025级网络工程09班</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 考核方式：未安排</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 选课备注： </font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 课程学时组成：讲课:44,上机:8</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 周学时：3</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 总学时：54</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 学分：3.0</font></p></div></td></tr></tbody><tbody id=\"xq_4\" style=\"\"><tr><td id=\"xq_rowspan_4\" rowspan=\"3\" width=\"50\"><span class=\"week\">星期四</span></td></tr><tr><td id=\"jc_4-1-2\" rowspan=\"1\"><span class=\"festival\">1-2</span></td><td><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">数据结构★</font></span><p><font color=\"blue\"><span class=\"glyphicon glyphicon-calendar\"></span> 周数：1-12周</font><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span> 上课地点：西10-C125 </font><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span> 教师 ：韩玉艳</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班：(2026-2027-1)-1752232208-1701</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班组成：2025级网络工程08班;2025级网络工程09班</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 考核方式：未安排</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 选课备注： </font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 课程学时组成：讲课:48</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 周学时：3</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 总学时：54</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 学分：3.0</font></p></div></td></tr><tr><td id=\"jc_4-9-10\" rowspan=\"1\"><span class=\"festival\">9-10</span></td><td><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">地缘政治学★</font></span><p><font color=\"blue\"><span class=\"glyphicon glyphicon-calendar\"></span> 周数：1-16周</font><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span> 上课地点：东4-C302 </font><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span> 教师 ：于娜,康建军</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班：(2026-2027-1)-14012207-01</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班组成：无</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 考核方式：未安排</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 选课备注：地缘政治线上+线下通识课-QQ群号1054118374</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 课程学时组成：讲课:32</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 周学时：2</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 总学时：32</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 学分：2.0</font></p></div></td></tr></tbody><tbody id=\"xq_5\" style=\"\"><tr><td id=\"xq_rowspan_5\" rowspan=\"5\" width=\"50\"><span class=\"week\">星期五</span></td></tr><tr><td id=\"jc_5-1-2\" rowspan=\"1\"><span class=\"festival\">1-2</span></td><td><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">毛泽东思想和中国特色社会主义理论体系概论★</font></span><p><font color=\"blue\"><span class=\"glyphicon glyphicon-calendar\"></span> 周数：1-16周</font><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span> 上课地点：西10-C124 </font><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span> 教师 ：马凯</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班：(2026-2027-1)-0301132206-1705</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班组成：2025级网络工程08班;2025级网络工程09班</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 考核方式：考试</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 选课备注： </font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 课程学时组成：讲课:32,实习:16</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 周学时：2</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 总学时：32</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 学分：3.0</font></p></div></td></tr><tr><td id=\"jc_5-3-4\" rowspan=\"2\"><span class=\"festival\">3-4</span></td><td><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">Web前端技术（上机）◇</font></span><p><font color=\"blue\"><span class=\"glyphicon glyphicon-calendar\"></span> 周数：1-15周(单)</font><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span> 上课地点：综合实验楼A405 </font><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span> 教师 ：王存刚</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班：(2026-2027-1)-1753332201-1701</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班组成：2025级网络工程08班;2025级网络工程09班</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 考核方式：未安排</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 选课备注： </font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 课程学时组成：上机:48</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 周学时：3</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 总学时：54</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 学分：1.5</font></p></div></td></tr><tr><td><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">线性代数★</font></span><p><font color=\"blue\"><span class=\"glyphicon glyphicon-calendar\"></span> 周数：2-16周(双)</font><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span> 上课地点：西10-C121 </font><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span> 教师 ：任晓慧</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班：(2026-2027-1)-1702132203-1701</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班组成：2025级网络工程08班;2025级网络工程09班</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 考核方式：未安排</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 选课备注： </font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 课程学时组成：讲课:48</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 周学时：3</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 总学时：54</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 学分：3.0</font></p></div></td></tr><tr><td id=\"jc_5-5-6\" rowspan=\"1\"><span class=\"festival\">5-6</span></td><td><div class=\"timetable_con text-left\"><span class=\"title\"><font color=\"blue\">数据结构★</font></span><p><font color=\"blue\"><span class=\"glyphicon glyphicon-calendar\"></span> 周数：1-12周</font><font color=\"blue\"><span class=\"glyphicon glyphicon-map-marker\"></span> 上课地点：西10-C125 </font><font color=\"blue\"><span class=\"glyphicon glyphicon-user\"></span> 教师 ：韩玉艳</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班：(2026-2027-1)-1752232208-1701</font><font color=\"blue\"><span class=\"glyphicon glyphicon-home\"></span> 教学班组成：2025级网络工程08班;2025级网络工程09班</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 考核方式：未安排</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 选课备注： </font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 课程学时组成：讲课:48</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 周学时：3</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 总学时：54</font><font color=\"blue\"><span class=\"glyphicon glyphicon-tower\"></span> 学分：3.0</font></p></div></td></tr></tbody><tbody id=\"xq_6\" style=\"display: none\"><tr><td id=\"xq_rowspan_6\" rowspan=\"0\" width=\"50\"><span class=\"week\">星期六</span></td></tr></tbody><tbody id=\"xq_7\" style=\"display: none\"><tr><td id=\"xq_rowspan_7\" rowspan=\"0\" width=\"50\"><span class=\"week\">星期日</span></td></tr></tbody><tbody><tr><td colspan=\"4\" style=\"text-align:left;\"><div class=\"timetable_title\"><span class=\"red\" style=\"font: normal 18px/25px microsoft YaHei;\">实践课程：</span><span style=\"font:  18px/25px SimSun;\">数据结构课程设计（课程设计）●马鸣啸(共18周)/1-18周;计算机网络课程设计（课程设计）●于承敏(共18周)/1-18周;</span><br></div></td></tr></tbody></table></div>\r\n\t\t\t\r\n\t\t</div>\r\n\r\n\t\t<div class=\"row sl_aff_btn\" id=\"searchBox1\" style=\"display:none;\">\r\n\t\t\t<div class=\"col-sm-12\">\r\n\t\t\t\t<button type=\"button\" class=\"btn btn-primary btn-sm\" id=\"btn_dc\">导出</button>\r\n\t\t\t</div>\r\n\t\t</div>\r\n\t\t<!-- 其他课程 -->\r\n\t\t\r\n\t\t\r\n\t\t<!-- table-start  -->\r\n\t\t<div class=\"ui-jqgrid ui-widget ui-widget-content ui-corner-all\" id=\"gbox_sycjlrtabGrid\" dir=\"ltr\" style=\"width: 342px; display: none;\"><div class=\"ui-widget-overlay jqgrid-overlay\" id=\"lui_sycjlrtabGrid\"></div><div class=\"loading ui-state-default ui-state-active\" id=\"load_sycjlrtabGrid\" style=\"display: none;\">正在请求数据...</div><div class=\"ui-jqgrid-view\" id=\"gview_sycjlrtabGrid\" style=\"width: 342px;\"><div class=\"ui-jqgrid-titlebar ui-jqgrid-caption ui-widget-header ui-corner-top ui-helper-clearfix\"><span class=\"ui-jqgrid-title\">实验课表</span></div><div class=\"ui-state-default ui-jqgrid-hdiv\" style=\"width: 344px;\"><div class=\"ui-jqgrid-hbox\"><table class=\"ui-jqgrid-htable\" style=\"width:1380px\" role=\"grid\" aria-labelledby=\"gbox_sycjlrtabGrid\" cellspacing=\"0\" cellpadding=\"0\" border=\"0\"><thead><tr class=\"ui-jqgrid-labels ui-sortable\" role=\"rowheader\" style=\"\"><th id=\"sycjlrtabGrid_xmz_id\" role=\"columnheader\" class=\"ui-state-default ui-th-column ui-th-ltr\" style=\"width: 150px; display: none;\"><span class=\"ui-jqgrid-resize ui-jqgrid-resize-ltr\" style=\"cursor: col-resize;\">&nbsp;</span><div id=\"jqgh_sycjlrtabGrid_xmz_id\" class=\"ui-jqgrid-sortable\">ID<span class=\"s-ico\" style=\"\"><span sort=\"asc\" class=\"ui-grid-ico-sort ui-icon-asc ui-icon ui-icon-triangle-1-n ui-sort-ltr\"></span><span sort=\"desc\" class=\"ui-grid-ico-sort ui-icon-desc ui-state-disabled ui-icon ui-icon-triangle-1-s ui-sort-ltr\"></span></span></div></th><th id=\"sycjlrtabGrid_xnm\" role=\"columnheader\" class=\"ui-state-default ui-th-column ui-th-ltr\" style=\"width: 100px;\"><span class=\"ui-jqgrid-resize ui-jqgrid-resize-ltr\" style=\"cursor: col-resize;\">&nbsp;</span><div id=\"jqgh_sycjlrtabGrid_xnm\" class=\"ui-jqgrid-sortable\">学年<span class=\"s-ico\" style=\"display:none\"><span sort=\"asc\" class=\"ui-grid-ico-sort ui-icon-asc ui-state-disabled ui-icon ui-icon-triangle-1-n ui-sort-ltr\"></span><span sort=\"desc\" class=\"ui-grid-ico-sort ui-icon-desc ui-state-disabled ui-icon ui-icon-triangle-1-s ui-sort-ltr\"></span></span></div></th><th id=\"sycjlrtabGrid_xqm\" role=\"columnheader\" class=\"ui-state-default ui-th-column ui-th-ltr\" style=\"width: 80px;\"><span class=\"ui-jqgrid-resize ui-jqgrid-resize-ltr\" style=\"cursor: col-resize;\">&nbsp;</span><div id=\"jqgh_sycjlrtabGrid_xqm\" class=\"ui-jqgrid-sortable\">学期<span class=\"s-ico\" style=\"display:none\"><span sort=\"asc\" class=\"ui-grid-ico-sort ui-icon-asc ui-state-disabled ui-icon ui-icon-triangle-1-n ui-sort-ltr\"></span><span sort=\"desc\" class=\"ui-grid-ico-sort ui-icon-desc ui-state-disabled ui-icon ui-icon-triangle-1-s ui-sort-ltr\"></span></span></div></th><th id=\"sycjlrtabGrid_xh\" role=\"columnheader\" class=\"ui-state-default ui-th-column ui-th-ltr\" style=\"width: 100px;\"><span class=\"ui-jqgrid-resize ui-jqgrid-resize-ltr\" style=\"cursor: col-resize;\">&nbsp;</span><div id=\"jqgh_sycjlrtabGrid_xh\" class=\"ui-jqgrid-sortable\">学号<span class=\"s-ico\" style=\"display:none\"><span sort=\"asc\" class=\"ui-grid-ico-sort ui-icon-asc ui-state-disabled ui-icon ui-icon-triangle-1-n ui-sort-ltr\"></span><span sort=\"desc\" class=\"ui-grid-ico-sort ui-icon-desc ui-state-disabled ui-icon ui-icon-triangle-1-s ui-sort-ltr\"></span></span></div></th><th id=\"sycjlrtabGrid_xm\" role=\"columnheader\" class=\"ui-state-default ui-th-column ui-th-ltr\" style=\"width: 100px;\"><span class=\"ui-jqgrid-resize ui-jqgrid-resize-ltr\" style=\"cursor: col-resize;\">&nbsp;</span><div id=\"jqgh_sycjlrtabGrid_xm\" class=\"ui-jqgrid-sortable\">姓名<span class=\"s-ico\" style=\"display:none\"><span sort=\"asc\" class=\"ui-grid-ico-sort ui-icon-asc ui-state-disabled ui-icon ui-icon-triangle-1-n ui-sort-ltr\"></span><span sort=\"desc\" class=\"ui-grid-ico-sort ui-icon-desc ui-state-disabled ui-icon ui-icon-triangle-1-s ui-sort-ltr\"></span></span></div></th><th id=\"sycjlrtabGrid_kch\" role=\"columnheader\" class=\"ui-state-default ui-th-column ui-th-ltr\" style=\"width: 100px;\"><span class=\"ui-jqgrid-resize ui-jqgrid-resize-ltr\" style=\"cursor: col-resize;\">&nbsp;</span><div id=\"jqgh_sycjlrtabGrid_kch\" class=\"ui-jqgrid-sortable\">课程号<span class=\"s-ico\" style=\"display:none\"><span sort=\"asc\" class=\"ui-grid-ico-sort ui-icon-asc ui-state-disabled ui-icon ui-icon-triangle-1-n ui-sort-ltr\"></span><span sort=\"desc\" class=\"ui-grid-ico-sort ui-icon-desc ui-state-disabled ui-icon ui-icon-triangle-1-s ui-sort-ltr\"></span></span></div></th><th id=\"sycjlrtabGrid_kcmc\" role=\"columnheader\" class=\"ui-state-default ui-th-column ui-th-ltr\" style=\"width: 100px;\"><span class=\"ui-jqgrid-resize ui-jqgrid-resize-ltr\" style=\"cursor: col-resize;\">&nbsp;</span><div id=\"jqgh_sycjlrtabGrid_kcmc\" class=\"ui-jqgrid-sortable\">课程名称<span class=\"s-ico\" style=\"display:none\"><span sort=\"asc\" class=\"ui-grid-ico-sort ui-icon-asc ui-state-disabled ui-icon ui-icon-triangle-1-n ui-sort-ltr\"></span><span sort=\"desc\" class=\"ui-grid-ico-sort ui-icon-desc ui-state-disabled ui-icon ui-icon-triangle-1-s ui-sort-ltr\"></span></span></div></th><th id=\"sycjlrtabGrid_xmmc\" role=\"columnheader\" class=\"ui-state-default ui-th-column ui-th-ltr\" style=\"width: 150px;\"><span class=\"ui-jqgrid-resize ui-jqgrid-resize-ltr\" style=\"cursor: col-resize;\">&nbsp;</span><div id=\"jqgh_sycjlrtabGrid_xmmc\" class=\"ui-jqgrid-sortable\">实验项目名称<span class=\"s-ico\" style=\"display:none\"><span sort=\"asc\" class=\"ui-grid-ico-sort ui-icon-asc ui-state-disabled ui-icon ui-icon-triangle-1-n ui-sort-ltr\"></span><span sort=\"desc\" class=\"ui-grid-ico-sort ui-icon-desc ui-state-disabled ui-icon ui-icon-triangle-1-s ui-sort-ltr\"></span></span></div></th><th id=\"sycjlrtabGrid_syfzmc\" role=\"columnheader\" class=\"ui-state-default ui-th-column ui-th-ltr\" style=\"width: 150px;\"><span class=\"ui-jqgrid-resize ui-jqgrid-resize-ltr\" style=\"cursor: col-resize;\">&nbsp;</span><div id=\"jqgh_sycjlrtabGrid_syfzmc\" class=\"ui-jqgrid-sortable\">实验分组名称<span class=\"s-ico\" style=\"display:none\"><span sort=\"asc\" class=\"ui-grid-ico-sort ui-icon-asc ui-state-disabled ui-icon ui-icon-triangle-1-n ui-sort-ltr\"></span><span sort=\"desc\" class=\"ui-grid-ico-sort ui-icon-desc ui-state-disabled ui-icon ui-icon-triangle-1-s ui-sort-ltr\"></span></span></div></th><th id=\"sycjlrtabGrid_sksjdd\" role=\"columnheader\" class=\"ui-state-default ui-th-column ui-th-ltr\" style=\"width: 200px;\"><span class=\"ui-jqgrid-resize ui-jqgrid-resize-ltr\" style=\"cursor: col-resize;\">&nbsp;</span><div id=\"jqgh_sycjlrtabGrid_sksjdd\" class=\"ui-jqgrid-sortable\">上课时间地点<span class=\"s-ico\" style=\"display:none\"><span sort=\"asc\" class=\"ui-grid-ico-sort ui-icon-asc ui-state-disabled ui-icon ui-icon-triangle-1-n ui-sort-ltr\"></span><span sort=\"desc\" class=\"ui-grid-ico-sort ui-icon-desc ui-state-disabled ui-icon ui-icon-triangle-1-s ui-sort-ltr\"></span></span></div></th><th id=\"sycjlrtabGrid_dycdxq\" role=\"columnheader\" class=\"ui-state-default ui-th-column ui-th-ltr\" style=\"width: 200px;\"><span class=\"ui-jqgrid-resize ui-jqgrid-resize-ltr\" style=\"cursor: col-resize;\">&nbsp;</span><div id=\"jqgh_sycjlrtabGrid_dycdxq\" class=\"ui-jqgrid-sortable\">实验房间对应场地校区<span class=\"s-ico\" style=\"display:none\"><span sort=\"asc\" class=\"ui-grid-ico-sort ui-icon-asc ui-state-disabled ui-icon ui-icon-triangle-1-n ui-sort-ltr\"></span><span sort=\"desc\" class=\"ui-grid-ico-sort ui-icon-desc ui-state-disabled ui-icon ui-icon-triangle-1-s ui-sort-ltr\"></span></span></div></th><th id=\"sycjlrtabGrid_jsxm\" role=\"columnheader\" class=\"ui-state-default ui-th-column ui-th-ltr\" style=\"width: 100px;\"><span class=\"ui-jqgrid-resize ui-jqgrid-resize-ltr\" style=\"cursor: col-resize;\">&nbsp;</span><div id=\"jqgh_sycjlrtabGrid_jsxm\" class=\"ui-jqgrid-sortable\">实验人员<span class=\"s-ico\" style=\"display:none\"><span sort=\"asc\" class=\"ui-grid-ico-sort ui-icon-asc ui-state-disabled ui-icon ui-icon-triangle-1-n ui-sort-ltr\"></span><span sort=\"desc\" class=\"ui-grid-ico-sort ui-icon-desc ui-state-disabled ui-icon ui-icon-triangle-1-s ui-sort-ltr\"></span></span></div></th></tr></thead></table></div></div><div class=\"ui-jqgrid-bdiv\" style=\"height: auto; width: 344px;\"><div style=\"position:relative;\"><div></div><table id=\"sycjlrtabGrid\" tabindex=\"0\" cellspacing=\"0\" cellpadding=\"0\" border=\"0\" role=\"grid\" aria-multiselectable=\"false\" aria-labelledby=\"gbox_sycjlrtabGrid\" class=\"ui-jqgrid-btable\" style=\"width: 1380px;\"><tbody><tr class=\"jqgfirstrow\" role=\"row\" style=\"height:auto\"><td role=\"gridcell\" style=\"height:0px;width:150px;display:none;\"></td><td role=\"gridcell\" style=\"height:0px;width:100px;\"></td><td role=\"gridcell\" style=\"height:0px;width:80px;\"></td><td role=\"gridcell\" style=\"height:0px;width:100px;\"></td><td role=\"gridcell\" style=\"height:0px;width:100px;\"></td><td role=\"gridcell\" style=\"height:0px;width:100px;\"></td><td role=\"gridcell\" style=\"height:0px;width:100px;\"></td><td role=\"gridcell\" style=\"height:0px;width:150px;\"></td><td role=\"gridcell\" style=\"height:0px;width:150px;\"></td><td role=\"gridcell\" style=\"height:0px;width:200px;\"></td><td role=\"gridcell\" style=\"height:0px;width:200px;\"></td><td role=\"gridcell\" style=\"height:0px;width:100px;\"></td></tr><tr name=\"norecords\" class=\"emptyrow\" align=\"center\" valign=\"middle\" style=\"height:80px;\"><td colspan=\"12\" align=\"center\" valign=\"middle\" style=\"line-height:80px;text-align: center;font-size:12px;\">没有符合条件记录!</td></tr><tr></tr></tbody></table></div></div></div><div class=\"ui-jqgrid-resize-mark\" id=\"rs_msycjlrtabGrid\">&nbsp;</div><div id=\"sycjlrpager\" class=\"ui-state-default ui-jqgrid-pager ui-corner-bottom\" dir=\"ltr\" style=\"width: 342px;\"><div id=\"pg_sycjlrpager\" class=\"ui-pager-control\" role=\"group\"><table cellspacing=\"0\" cellpadding=\"0\" border=\"0\" class=\"ui-pg-table\" style=\"width:100%;table-layout:fixed;height:100%;\" role=\"row\"><tbody><tr><td id=\"sycjlrpager_left\" align=\"left\"><table cellspacing=\"0\" cellpadding=\"0\" border=\"0\" class=\"ui-pg-table navtable\" style=\"float:left;table-layout:auto;\"><tbody><tr></tr></tbody></table></td><td id=\"sycjlrpager_center\" align=\"center\" style=\"white-space: pre; width: 209px;\"><table cellspacing=\"0\" cellpadding=\"0\" border=\"0\" style=\"table-layout:auto;\" class=\"ui-pg-table\"><tbody><tr><td id=\"first_sycjlrpager\" class=\"ui-pg-button ui-corner-all ui-state-disabled\"><span class=\"ui-icon glyphicon glyphicon-step-backward\"></span></td><td id=\"prev_sycjlrpager\" class=\"ui-pg-button ui-corner-all ui-state-disabled\"><span class=\"ui-icon glyphicon glyphicon-chevron-left\"></span></td><td class=\"ui-pg-button ui-state-disabled\" style=\"width:4px;\"><span class=\"ui-separator\"></span></td><td dir=\"ltr\"> <input class=\"ui-pg-input\" name=\"showCount\" type=\"text\" size=\"2\" maxlength=\"7\" value=\"0\" role=\"textbox\"> 共 <span id=\"sp_1_sycjlrpager\">0</span> 页</td><td class=\"ui-pg-button ui-state-disabled\" style=\"width:4px;\"><span class=\"ui-separator\"></span></td><td id=\"next_sycjlrpager\" class=\"ui-pg-button ui-corner-all\"><span class=\"ui-icon glyphicon glyphicon-chevron-right\"></span></td><td id=\"last_sycjlrpager\" class=\"ui-pg-button ui-corner-all\"><span class=\"ui-icon glyphicon glyphicon-step-forward\"></span></td><td dir=\"ltr\"><select class=\"ui-pg-selbox\" name=\"currentPage\" role=\"listbox\"><option role=\"option\" value=\"15\" selected=\"selected\">15</option><option role=\"option\" value=\"20\">20</option><option role=\"option\" value=\"30\">30</option><option role=\"option\" value=\"50\">50</option><option role=\"option\" value=\"70\">70</option><option role=\"option\" value=\"90\">90</option><option role=\"option\" value=\"100\">100</option><option role=\"option\" value=\"150\">150</option><option role=\"option\" value=\"300\">300</option><option role=\"option\" value=\"500\">500</option><option role=\"option\" value=\"800\">800</option><option role=\"option\" value=\"1000\">1000</option><option role=\"option\" value=\"1500\">1500</option><option role=\"option\" value=\"2000\">2000</option><option role=\"option\" value=\"2500\">2500</option><option role=\"option\" value=\"5000\">5000</option></select></td></tr></tbody></table></td><td id=\"sycjlrpager_right\" align=\"right\"><div dir=\"ltr\" style=\"text-align:right\" class=\"ui-paging-info\">无数据显示</div></td></tr></tbody></table></div></div></div>\r\n\t\t\r\n\t\t<!-- table-end  -->\r\n\t\t<div class=\"row sl_aff_btn\" id=\"searchBox2\" style=\"display: none;\">\r\n\t\t\t<div class=\"col-sm-12\">\r\n\t\t\t\t<button type=\"button\" class=\"btn btn-primary btn-sm\" id=\"btn_dc2\">开放性实验导出</button>\r\n\t\t\t</div>\r\n\t\t</div>\r\n\t\t<div class=\"ui-jqgrid ui-widget ui-widget-content ui-corner-all\" id=\"gbox_kfxsycjlrtabGrid\" dir=\"ltr\" style=\"width: 142px; display: none;\"><div class=\"ui-widget-overlay jqgrid-overlay\" id=\"lui_kfxsycjlrtabGrid\"></div><div class=\"loading ui-state-default ui-state-active\" id=\"load_kfxsycjlrtabGrid\" style=\"display: none;\">正在请求数据...</div><div class=\"ui-jqgrid-view\" id=\"gview_kfxsycjlrtabGrid\" style=\"width: 142px;\"><div class=\"ui-jqgrid-titlebar ui-jqgrid-caption ui-widget-header ui-corner-top ui-helper-clearfix\"><span class=\"ui-jqgrid-title\">开放性实验课表</span></div><div class=\"ui-state-default ui-jqgrid-hdiv\" style=\"width: 144px;\"><div class=\"ui-jqgrid-hbox\"><table class=\"ui-jqgrid-htable\" style=\"width:1480px\" role=\"grid\" aria-labelledby=\"gbox_kfxsycjlrtabGrid\" cellspacing=\"0\" cellpadding=\"0\" border=\"0\"><thead><tr class=\"ui-jqgrid-labels ui-sortable\" role=\"rowheader\"><th id=\"kfxsycjlrtabGrid_id\" role=\"columnheader\" class=\"ui-state-default ui-th-column ui-th-ltr\" style=\"width: 150px; display: none;\"><span class=\"ui-jqgrid-resize ui-jqgrid-resize-ltr\" style=\"cursor: col-resize;\">&nbsp;</span><div id=\"jqgh_kfxsycjlrtabGrid_id\" class=\"ui-jqgrid-sortable\">ID<span class=\"s-ico\" style=\"\"><span sort=\"asc\" class=\"ui-grid-ico-sort ui-icon-asc ui-icon ui-icon-triangle-1-n ui-sort-ltr\"></span><span sort=\"desc\" class=\"ui-grid-ico-sort ui-icon-desc ui-state-disabled ui-icon ui-icon-triangle-1-s ui-sort-ltr\"></span></span></div></th><th id=\"kfxsycjlrtabGrid_xnmc\" role=\"columnheader\" class=\"ui-state-default ui-th-column ui-th-ltr ui-sortable-handle\" style=\"width: 100px;\"><span class=\"ui-jqgrid-resize ui-jqgrid-resize-ltr\" style=\"cursor: col-resize;\">&nbsp;</span><div id=\"jqgh_kfxsycjlrtabGrid_xnmc\" class=\"ui-jqgrid-sortable\">学年<span class=\"s-ico\" style=\"display:none\"><span sort=\"asc\" class=\"ui-grid-ico-sort ui-icon-asc ui-state-disabled ui-icon ui-icon-triangle-1-n ui-sort-ltr\"></span><span sort=\"desc\" class=\"ui-grid-ico-sort ui-icon-desc ui-state-disabled ui-icon ui-icon-triangle-1-s ui-sort-ltr\"></span></span></div></th><th id=\"kfxsycjlrtabGrid_xqmc\" role=\"columnheader\" class=\"ui-state-default ui-th-column ui-th-ltr ui-sortable-handle\" style=\"width: 80px;\"><span class=\"ui-jqgrid-resize ui-jqgrid-resize-ltr\" style=\"cursor: col-resize;\">&nbsp;</span><div id=\"jqgh_kfxsycjlrtabGrid_xqmc\" class=\"ui-jqgrid-sortable\">学期<span class=\"s-ico\" style=\"display:none\"><span sort=\"asc\" class=\"ui-grid-ico-sort ui-icon-asc ui-state-disabled ui-icon ui-icon-triangle-1-n ui-sort-ltr\"></span><span sort=\"desc\" class=\"ui-grid-ico-sort ui-icon-desc ui-state-disabled ui-icon ui-icon-triangle-1-s ui-sort-ltr\"></span></span></div></th><th id=\"kfxsycjlrtabGrid_xmmc\" role=\"columnheader\" class=\"ui-state-default ui-th-column ui-th-ltr ui-sortable-handle\" style=\"width: 200px;\"><span class=\"ui-jqgrid-resize ui-jqgrid-resize-ltr\" style=\"cursor: col-resize;\">&nbsp;</span><div id=\"jqgh_kfxsycjlrtabGrid_xmmc\" class=\"ui-jqgrid-sortable\">实验名称<span class=\"s-ico\" style=\"display:none\"><span sort=\"asc\" class=\"ui-grid-ico-sort ui-icon-asc ui-state-disabled ui-icon ui-icon-triangle-1-n ui-sort-ltr\"></span><span sort=\"desc\" class=\"ui-grid-ico-sort ui-icon-desc ui-state-disabled ui-icon ui-icon-triangle-1-s ui-sort-ltr\"></span></span></div></th><th id=\"kfxsycjlrtabGrid_sc\" role=\"columnheader\" class=\"ui-state-default ui-th-column ui-th-ltr ui-sortable-handle\" style=\"width: 100px;\"><span class=\"ui-jqgrid-resize ui-jqgrid-resize-ltr\" style=\"cursor: col-resize;\">&nbsp;</span><div id=\"jqgh_kfxsycjlrtabGrid_sc\" class=\"ui-jqgrid-sortable\">时长<span class=\"s-ico\" style=\"display:none\"><span sort=\"asc\" class=\"ui-grid-ico-sort ui-icon-asc ui-state-disabled ui-icon ui-icon-triangle-1-n ui-sort-ltr\"></span><span sort=\"desc\" class=\"ui-grid-ico-sort ui-icon-desc ui-state-disabled ui-icon ui-icon-triangle-1-s ui-sort-ltr\"></span></span></div></th><th id=\"kfxsycjlrtabGrid_synr\" role=\"columnheader\" class=\"ui-state-default ui-th-column ui-th-ltr ui-sortable-handle\" style=\"width: 200px;\"><span class=\"ui-jqgrid-resize ui-jqgrid-resize-ltr\" style=\"cursor: col-resize;\">&nbsp;</span><div id=\"jqgh_kfxsycjlrtabGrid_synr\" class=\"ui-jqgrid-sortable\">实验内容<span class=\"s-ico\" style=\"display:none\"><span sort=\"asc\" class=\"ui-grid-ico-sort ui-icon-asc ui-state-disabled ui-icon ui-icon-triangle-1-n ui-sort-ltr\"></span><span sort=\"desc\" class=\"ui-grid-ico-sort ui-icon-desc ui-state-disabled ui-icon ui-icon-triangle-1-s ui-sort-ltr\"></span></span></div></th><th id=\"kfxsycjlrtabGrid_syhc_mc\" role=\"columnheader\" class=\"ui-state-default ui-th-column ui-th-ltr ui-sortable-handle\" style=\"width: 200px;\"><span class=\"ui-jqgrid-resize ui-jqgrid-resize-ltr\" style=\"cursor: col-resize;\">&nbsp;</span><div id=\"jqgh_kfxsycjlrtabGrid_syhc_mc\" class=\"ui-jqgrid-sortable\">消耗耗材<span class=\"s-ico\" style=\"display:none\"><span sort=\"asc\" class=\"ui-grid-ico-sort ui-icon-asc ui-state-disabled ui-icon ui-icon-triangle-1-n ui-sort-ltr\"></span><span sort=\"desc\" class=\"ui-grid-ico-sort ui-icon-desc ui-state-disabled ui-icon ui-icon-triangle-1-s ui-sort-ltr\"></span></span></div></th><th id=\"kfxsycjlrtabGrid_syyqsb_mc\" role=\"columnheader\" class=\"ui-state-default ui-th-column ui-th-ltr ui-sortable-handle\" style=\"width: 200px;\"><span class=\"ui-jqgrid-resize ui-jqgrid-resize-ltr\" style=\"cursor: col-resize;\">&nbsp;</span><div id=\"jqgh_kfxsycjlrtabGrid_syyqsb_mc\" class=\"ui-jqgrid-sortable\">仪器设备使用<span class=\"s-ico\" style=\"display:none\"><span sort=\"asc\" class=\"ui-grid-ico-sort ui-icon-asc ui-state-disabled ui-icon ui-icon-triangle-1-n ui-sort-ltr\"></span><span sort=\"desc\" class=\"ui-grid-ico-sort ui-icon-desc ui-state-disabled ui-icon ui-icon-triangle-1-s ui-sort-ltr\"></span></span></div></th><th id=\"kfxsycjlrtabGrid_syry\" role=\"columnheader\" class=\"ui-state-default ui-th-column ui-th-ltr ui-sortable-handle\" style=\"width: 150px;\"><span class=\"ui-jqgrid-resize ui-jqgrid-resize-ltr\" style=\"cursor: col-resize;\">&nbsp;</span><div id=\"jqgh_kfxsycjlrtabGrid_syry\" class=\"ui-jqgrid-sortable\">实验人员<span class=\"s-ico\" style=\"display:none\"><span sort=\"asc\" class=\"ui-grid-ico-sort ui-icon-asc ui-state-disabled ui-icon ui-icon-triangle-1-n ui-sort-ltr\"></span><span sort=\"desc\" class=\"ui-grid-ico-sort ui-icon-desc ui-state-disabled ui-icon ui-icon-triangle-1-s ui-sort-ltr\"></span></span></div></th><th id=\"kfxsycjlrtabGrid_pksjdd\" role=\"columnheader\" class=\"ui-state-default ui-th-column ui-th-ltr ui-sortable-handle\" style=\"width: 250px;\"><span class=\"ui-jqgrid-resize ui-jqgrid-resize-ltr\" style=\"cursor: col-resize;\">&nbsp;</span><div id=\"jqgh_kfxsycjlrtabGrid_pksjdd\" class=\"ui-jqgrid-sortable\">实验时间地点<span class=\"s-ico\" style=\"display:none\"><span sort=\"asc\" class=\"ui-grid-ico-sort ui-icon-asc ui-state-disabled ui-icon ui-icon-triangle-1-n ui-sort-ltr\"></span><span sort=\"desc\" class=\"ui-grid-ico-sort ui-icon-desc ui-state-disabled ui-icon ui-icon-triangle-1-s ui-sort-ltr\"></span></span></div></th></tr></thead></table></div></div><div class=\"ui-jqgrid-bdiv\" style=\"height: auto; width: 144px;\"><div style=\"position:relative;\"><div></div><table id=\"kfxsycjlrtabGrid\" tabindex=\"0\" cellspacing=\"0\" cellpadding=\"0\" border=\"0\" role=\"grid\" aria-multiselectable=\"false\" aria-labelledby=\"gbox_kfxsycjlrtabGrid\" class=\"ui-jqgrid-btable\" style=\"width: 1480px;\"><tbody><tr class=\"jqgfirstrow\" role=\"row\" style=\"height:auto\"><td role=\"gridcell\" style=\"height:0px;width:150px;display:none;\"></td><td role=\"gridcell\" style=\"height:0px;width:100px;\"></td><td role=\"gridcell\" style=\"height:0px;width:80px;\"></td><td role=\"gridcell\" style=\"height:0px;width:200px;\"></td><td role=\"gridcell\" style=\"height:0px;width:100px;\"></td><td role=\"gridcell\" style=\"height:0px;width:200px;\"></td><td role=\"gridcell\" style=\"height:0px;width:200px;\"></td><td role=\"gridcell\" style=\"height:0px;width:200px;\"></td><td role=\"gridcell\" style=\"height:0px;width:150px;\"></td><td role=\"gridcell\" style=\"height:0px;width:250px;\"></td></tr><tr name=\"norecords\" class=\"emptyrow\" align=\"center\" valign=\"middle\" style=\"height:80px;\"><td colspan=\"10\" align=\"center\" valign=\"middle\" style=\"line-height:80px;text-align: center;font-size:12px;\">没有符合条件记录!</td></tr><tr></tr></tbody></table></div></div></div><div class=\"ui-jqgrid-resize-mark\" id=\"rs_mkfxsycjlrtabGrid\">&nbsp;</div><div id=\"kfxsycjlrpager\" class=\"ui-state-default ui-jqgrid-pager ui-corner-bottom\" dir=\"ltr\" style=\"width: 142px;\"><div id=\"pg_kfxsycjlrpager\" class=\"ui-pager-control\" role=\"group\"><table cellspacing=\"0\" cellpadding=\"0\" border=\"0\" class=\"ui-pg-table\" style=\"width:100%;table-layout:fixed;height:100%;\" role=\"row\"><tbody><tr><td id=\"kfxsycjlrpager_left\" align=\"left\"><table cellspacing=\"0\" cellpadding=\"0\" border=\"0\" class=\"ui-pg-table navtable\" style=\"float:left;table-layout:auto;\"><tbody><tr></tr></tbody></table></td><td id=\"kfxsycjlrpager_center\" align=\"center\" style=\"white-space: pre; width: 209px;\"><table cellspacing=\"0\" cellpadding=\"0\" border=\"0\" style=\"table-layout:auto;\" class=\"ui-pg-table\"><tbody><tr><td id=\"first_kfxsycjlrpager\" class=\"ui-pg-button ui-corner-all ui-state-disabled\"><span class=\"ui-icon glyphicon glyphicon-step-backward\"></span></td><td id=\"prev_kfxsycjlrpager\" class=\"ui-pg-button ui-corner-all ui-state-disabled\"><span class=\"ui-icon glyphicon glyphicon-chevron-left\"></span></td><td class=\"ui-pg-button ui-state-disabled\" style=\"width:4px;\"><span class=\"ui-separator\"></span></td><td dir=\"ltr\"> <input class=\"ui-pg-input\" name=\"showCount\" type=\"text\" size=\"2\" maxlength=\"7\" value=\"0\" role=\"textbox\"> 共 <span id=\"sp_1_kfxsycjlrpager\">1</span> 页</td><td class=\"ui-pg-button ui-state-disabled\" style=\"width:4px;\"><span class=\"ui-separator\"></span></td><td id=\"next_kfxsycjlrpager\" class=\"ui-pg-button ui-corner-all ui-state-disabled\"><span class=\"ui-icon glyphicon glyphicon-chevron-right\"></span></td><td id=\"last_kfxsycjlrpager\" class=\"ui-pg-button ui-corner-all ui-state-disabled\"><span class=\"ui-icon glyphicon glyphicon-step-forward\"></span></td><td dir=\"ltr\"><select class=\"ui-pg-selbox\" name=\"currentPage\" role=\"listbox\"><option role=\"option\" value=\"15\" selected=\"selected\">15</option><option role=\"option\" value=\"20\">20</option><option role=\"option\" value=\"30\">30</option><option role=\"option\" value=\"50\">50</option><option role=\"option\" value=\"70\">70</option><option role=\"option\" value=\"90\">90</option><option role=\"option\" value=\"100\">100</option><option role=\"option\" value=\"150\">150</option><option role=\"option\" value=\"300\">300</option><option role=\"option\" value=\"500\">500</option><option role=\"option\" value=\"800\">800</option><option role=\"option\" value=\"1000\">1000</option><option role=\"option\" value=\"1500\">1500</option><option role=\"option\" value=\"2000\">2000</option><option role=\"option\" value=\"2500\">2500</option><option role=\"option\" value=\"5000\">5000</option></select></td></tr></tbody></table></td><td id=\"kfxsycjlrpager_right\" align=\"right\"><div dir=\"ltr\" style=\"text-align:right\" class=\"ui-paging-info\">无数据显示</div></td></tr></tbody></table></div></div></div>\r\n\t\t\r\n\t\t<script type=\"text/javascript\" src=\"/jwglxt/js/comp/jwglxt/pkgl/kbcx/xskbcx.js?ver=29921208\"></script>\r\n\t\r\n\t\r\n \t\r\n\r\n\t\t\t\t\r\n\t\r\n\r\n\r\n\t\t\t</div>\r\n\t\t</div>\r\n\t</div><div class=\"ui-widget ui-widget-content ui-corner-all ui-jqdialog\" id=\"alertmod_sycjlrtabGrid\" dir=\"ltr\" tabindex=\"-1\" role=\"dialog\" aria-labelledby=\"alerthd_sycjlrtabGrid\" aria-hidden=\"true\" style=\"width: 200px; height: auto; z-index: 950; overflow: hidden; top: 339.5px; left: 92px;\"><div class=\"ui-jqdialog-titlebar ui-widget-header ui-corner-all ui-helper-clearfix\" id=\"alerthd_sycjlrtabGrid\" style=\"cursor: move;\"><span class=\"ui-jqdialog-title\" style=\"float: left;\">注意</span><a class=\"ui-jqdialog-titlebar-close ui-corner-all\" style=\"right: 0.3em;\"><span class=\"ui-icon ui-icon-closethick\"></span></a></div><div class=\"ui-jqdialog-content ui-widget-content\" id=\"alertcnt_sycjlrtabGrid\"><div>请选择记录</div><span tabindex=\"0\"><span tabindex=\"-1\" id=\"jqg_alrt\"></span></span></div><div class=\"jqResize ui-resizable-handle ui-resizable-se ui-icon ui-icon-gripsmall-diagonal-se\"></div></div><div class=\"ui-widget ui-widget-content ui-corner-all ui-jqdialog\" id=\"alertmod_kfxsycjlrtabGrid\" dir=\"ltr\" tabindex=\"-1\" role=\"dialog\" aria-labelledby=\"alerthd_kfxsycjlrtabGrid\" aria-hidden=\"true\" style=\"width: 200px; height: auto; z-index: 950; overflow: hidden; top: 339.5px; left: 92px;\"><div class=\"ui-jqdialog-titlebar ui-widget-header ui-corner-all ui-helper-clearfix\" id=\"alerthd_kfxsycjlrtabGrid\" style=\"cursor: move;\"><span class=\"ui-jqdialog-title\" style=\"float: left;\">注意</span><a class=\"ui-jqdialog-titlebar-close ui-corner-all\" style=\"right: 0.3em;\"><span class=\"ui-icon ui-icon-closethick\"></span></a></div><div class=\"ui-jqdialog-content ui-widget-content\" id=\"alertcnt_kfxsycjlrtabGrid\"><div>请选择记录</div><span tabindex=\"0\"><span tabindex=\"-1\" id=\"jqg_alrt\"></span></span></div><div class=\"jqResize ui-resizable-handle ui-resizable-se ui-icon ui-icon-gripsmall-diagonal-se\"></div></div>\r\n\t<!-- footer -->\r\n\t<div id=\"footer-div\" style=\"\">\r\n\t\t\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n<!-- footer --> \r\n\r\n<div id=\"footerID\" class=\"footer\" style=\"background-color: \">\r\n\t\r\n\t<p>版权所有© Copyright 1999-2025 正方软件股份有限公司　　中国·杭州西湖区三墩镇数治路99号901室&nbsp;&nbsp;&nbsp;版本V-9.0</p>\r\n</div>\r\n\r\n\r\n\r\n\r\n<script type=\"text/javascript\">\r\n\t//系统中页面底部的时间随系统时间来定\r\n\t/* var date=new Date;\r\n\tvar year=date.getFullYear();\r\n\tvar s = $(\"#footerID\").text().indexOf('-');\r\n\tvar textNr =$(\"#footerID\").text().substr(0,s+1)+year+$(\"#footerID\").text().substr(s+5);\r\n\t$(\"#footerID\").text(\"\");\r\n\t$(\"#footerID\").text(textNr); */\r\n\r\n</script>\r\n<!-- footer-end -->\r\n\t</div>\r\n\t<!-- footer-end -->\r\n\r\n<script type=\"text/javascript\">\r\n\r\n\tjQuery(function($) {\r\n\r\n\t\tif ($(\"#navbar-tabs\").length > 0) {\r\n\t\t\t$(\"#navbar-tabs li:eq(0) a\").tab('show');\r\n\t\t}\r\n\t\tsetMinheight();\r\n\t\tsetCdtsxx();\r\n\r\n\t\t$('#yhgnPage').resize(function(){\r\n\t\t\tvar minHeight  = $(this).data('min-height');\r\n\t\t\tvar innerHeight =  $('#innerContainer').outerHeight(true);\r\n\t\t\tif(self != top){\r\n\t\t\t\t$(this).css('min-height', \"380\");\r\n\t\t\t}else{\r\n\t\t\t\t$(this).css('min-height', Math.max(minHeight,innerHeight));\r\n\t\t\t}\r\n\r\n\t\t});\r\n\r\n\t\tfunction setMinheight(){\r\n\t\t\t//计算grid页面高度\r\n\t\t\tvar docuemntHeight = $(document).height();\r\n\t\t\tvar topHeight = $('header').height();\r\n\t\t\tvar footerHeight = $('.footer').height();\r\n\t\t\tvar containerHeight = docuemntHeight-topHeight-footerHeight-60;\r\n\t\t\tif(self != top){\r\n\t\t\t\tcontainerHeight = 380;\r\n\t\t\t}\r\n\t\t\t$('#yhgnPage').css('min-height',containerHeight).data('min-height',containerHeight);\r\n\t\t}\r\n\r\n\t\t//加载title名称，根据系统内置表设置，取菜单名称或者系统名称\r\n\t\t$(document).attr(\"title\",'个人课表查询');\r\n\r\n\t\t//设置菜单提示信息\r\n\t\tfunction setCdtsxx(){\r\n\t\t\tif($(\"#cdTsxx\").val()!=null&&$(\"#cdTsxx\").val()!=\"-zfsplit-\"){\r\n\t\t\t\tvar tsxx = $(\"#cdTsxx\").val().split(\"-zfsplit-\")[0];\r\n\t\t\t\tvar tsxxljdz = $(\"#cdTsxx\").val().split(\"-zfsplit-\")[1];\r\n\t\t\t\tvar tsxxHtml = \"<a class='navbar-brand' \"+(tsxxljdz!=\"\"?\"href='\"+tsxxljdz+\"' target='_blank'\":\"\")+\">\"+tsxx+\"</a>\";\r\n\t\t\t\tif($(\"#hidxxdm\").val()=='10290'){//中国矿业大学\r\n\t\t\t\t\ttsxxHtml = \"<a class='navbar-brand' style='padding: 0;' \"+(tsxxljdz!=\"\"?\"href='\"+tsxxljdz+\"' target='_blank'\":\"\")+\">\"+tsxx+\"</a>\";\r\n\t\t\t\t\t$(\".navbar-header\").append(tsxxHtml);\r\n\t\t\t\t}else{\r\n\t\t\t\t\t$(\".navbar-header\").prepend(tsxxHtml);\r\n\t\t\t\t}\r\n\t\t\t}\r\n\t\t}\r\n\r\n\r\n\t\t//绑定角色切换功能\r\n\t\t$(document).off('change', '#changeRole').on('change', '#changeRole', function(e,param) {\r\n\t\t\tvar key = $(this).val();\r\n\t\t\tif(device.mobile()){\r\n\t\t\t\tkey = param?param:$(this).val();\r\n\t\t\t}\r\n\t\t\t$.post(_path + \"/xtgl/index_changeRole.html\",{jsdm:key},function(data){\r\n\t\t\t\twindow.location.href = window.location.href;//刷新页面\r\n\t\t\t });\r\n\t\t});\r\n        // //针对部分功能，\r\n        // var hidxxdmValue = $('#hidxxdm').val();\r\n        // if (hidxxdmValue === '14008') {\r\n        //     // 获取kqhjs的值\r\n        //     var qhjsmrz = $('#qhjsmrz').val();\r\n\t\t//\r\n\t\t// \tif (qhjsmrz !== '') {\r\n\t\t// \t\t// 发送POST请求\r\n\t\t// \t\t$.post(_path + \"/xtgl/index_changeRole.html\", {jsdm: qhjsmrz}, function(data) {\r\n\t\t// \t\t\t// 刷新页面\r\n\t\t// \t\t\twindow.location.href = window.location.href;\r\n\t\t// \t\t});\r\n\t\t// \t}\r\n        // }\r\n\r\n\t\t//进行相应判断是否可切换角色及是否移动端的判断\r\n\t\tif($(\"#kqhjs\").val()==\"1\"&&device.mobile()){\r\n\t\t\t$(\"#navbar_container\").empty();\r\n\t\t\t$(\"#navbar_container\").append($(\"#mobile-div\").html());\r\n\t\t\t$(\"#mobile-div\").empty();\r\n\t\t}else{\r\n\t\t\t$(\"#mobile-div\").empty();\r\n\t\t}\r\n\r\n\t\t//设置底部版本信息是否显示\r\n\t\tif($(\"#sycdbjfs\").val()==\"1\"){\r\n\t\t\t$(\"#footer-div\").show();\r\n\t\t}\r\n\r\n\t\t//火狐浏览器 刷新后浏览器会自动填充表单,(但无效 得在s:form里写)\r\n\t\t// var autoList =['input','select']\r\n\t\t// $('form').each(function(index,item){\r\n\t\t// \t$(item).attr('autocomplete','off')\r\n\t\t// \tautoList.forEach(function(itemp,indexp){\r\n\t\t// \t\t$(item).find(itemp).each(function(indexv,itemv){\r\n\t\t// \t\t\tif(!$(itemv).attr('autocomplete')){\r\n\t\t// \t\t\t\t$(itemv).attr('autocomplete','off')\r\n\t\t// \t\t\t}\r\n\t\t// \t\t})\r\n\t\t// \t})\r\n\t\t// })\r\n\r\n\t});\r\n\r\n</script>\r\n<!-- 设置元素固定位置显示插件  scrolltofixed 相应ini文件引用-->\r\n<!-- è®¾ç½®åç´ åºå®ä½ç½®æ¾ç¤ºæä»¶  scrolltofixed -->\r\n<script type=\"text/javascript\" src=\"/jwglxt/js/plugins/scrolltofixed/jquery-scrolltofixed-min.js?ver=29921208\"></script>\r\n<script>\r\n\t$(document).ready(function() {\r\n\t\tvar marginTop = 35\r\n\t\t\tif(window.parent !== window) {\r\n\t\t\tmarginTop = 10\r\n\t\t}\r\n\t\t$(\"div.sl_add_btn .btn-toolbar\").scrollToFixed({\r\n\t\t\tmarginTop:marginTop,\r\n\t\t\tzIndex:1060,\r\n\t\t\tfixed:function(){\r\n\t\t\t\t//$(this).css({\"width\":\"auto\"});\r\n\t\t\t},\r\n\t\t});\r\n\t\t$(\"#gbox_tabGrid div.ui-jqgrid-hdiv\").scrollToFixed({\r\n\t\t\t//marginTop:3,\r\n\t\t\tspacerClass:'hide-div'\r\n\t\t});\r\n\t});\r\n</script>\r\n<style>\r\n\t.hide-div{\r\n\t\tdisplay:none; \r\n\t}\r\n</style>\r\n<!-- 软件评价 相应ini文件引用-->\r\n\r\n\r\n<link rel=\"stylesheet\" type=\"text/css\" href=\"/jwglxt/js/plugins/tagtree/tagTree.css?ver=29921208\">\r\n<script type=\"text/javascript\" src=\"/jwglxt/js/plugins/tagtree/tagtree.js?ver=29921208\"></script>\r\n<script type=\"text/javascript\" src=\"/jwglxt/js/plugins/tagtree/tagtreeBusiness.js?ver=29921208\"></script>\r\n\r\n<div class=\"widget-backdrop in\" style=\"display: none; width: 444px; height: 8329px; top: 0px; left: 0px; z-index: 1045;\"></div><div class=\"widget-backdrop-loading\" style=\"display: none; width: 444px; height: 8329px; top: 0px; left: 0px; z-index: 1046;\"><div class=\"image header smaller lighter\" style=\"margin-top: 365px;\"><i class=\"icon-spinner icon-spin orange  bigger-160 \"></i></div><div class=\"msg\">加载中...</div></div><script>
+    if (window.__FIXTURE__) {
+      document.getElementById('html').value = window.__FIXTURE__;
+      document.getElementById('week').value = 3;
+      document.getElementById('run').click();
+    }
+  </script></body></html>";
+</script>
+  <script>
+    const $ = selector => document.querySelector(selector);
+    let courses = [];
+
+    $('#run').addEventListener('click', () => {
+      const html = $('#html').value.trim();
+      if (!html) { log('请先粘贴教务系统课表页 HTML'); return; }
+      const parsed = window.ShixuCourseImport.parseCourseHtml(html);
+      log(`parsed=${parsed.length} ${parsed.slice(0, 5).map(c => `${c.title}@w${c.weekday}`).join(', ')}`);
+      if (!parsed.length) return;
+      courses = parsed.map(raw => window.ShixuCourses.createCourse(raw)).filter(Boolean);
+      const week = Math.min(25, Math.max(1, Number($('#week').value) || 1));
+      const result = window.ShixuTimetable.renderTimetableGrid(courses, week, {
+        searchCourses: list => list,
+        isInWeek: (c, w) => window.ShixuCourses.isInWeek(c, w),
+        escapeHtml: escapeHtml,
+        todayISO: new Date().toISOString().slice(0, 10)
+      });
+      $('#out').innerHTML = result.html;
+      $('#summary').textContent = `本周 ${result.weeklyCount} 门 · 展示 ${result.displayCount} 门 · 网格 ${result.hasGrid ? '有' : '无'}`;
+      log(`渲染完成：本周 ${result.weeklyCount} 门，展示 ${result.displayCount} 门`);
+    });
+
+    $('#load-fixture').addEventListener('click', async () => {
+      try {
+        const res = await fetch('../tests/fixtures/jwxt-page.html');
+        if (!res.ok) throw new Error(`fixture 不存在（${res.status}）——先跑 pull-fixture 真机抓取`);
+        $('#html').value = await res.text();
+        log('fixture 已加载，点「解析并渲染」');
+      } catch (err) { log(err.message); }
+    });
+
+    function log(message) {
+      const el = $('#log');
+      el.textContent += message + '\n';
+      el.classList.add('show');
+    }
+    function escapeHtml(value) {
+      return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+  </script>
+</body>
+</html>

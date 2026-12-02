@@ -1,0 +1,155 @@
+(() => {
+  'use strict';
+  // 课程数据层：纯函数，便于单测（无 DOM/localStorage 依赖）。
+  // Course = { id, title, teacher, location, weekday(1-7, 0=未标注), startTime, endTime, weeks, importedAt, updatedAt, reminderDismissed }
+  // 课程与任务分离存储：课表页展示周期课程，提醒任务由 app.js 按周期滚动生成。
+  const uid = () => (globalThis.crypto?.randomUUID?.() || `c${Date.now()}${Math.random().toString(16).slice(2)}`);
+
+  // 字段归一化单点：normalizeCourses 与 createCourse 共用，避免双份漂移。
+  // partial=true 时只规范已有字段（导入解析结果），缺字段补默认值而非报错。
+  function normalizeFields(raw, {partial = false} = {}) {
+    const title = String(raw?.title || '').trim();
+    if (!title) return null;
+    const importedAt = Number.isFinite(raw?.importedAt) ? raw.importedAt : Date.now();
+    return {
+      id: String(raw?.id || uid()),
+      title: title.slice(0, 120),
+      teacher: String(raw?.teacher || '').slice(0, 60),
+      location: String(raw?.location || '').slice(0, 60),
+      weekday: Number.isFinite(Number(raw?.weekday)) ? Math.min(7, Math.max(0, Math.round(Number(raw.weekday)))) : 0,
+      startTime: /^\d{2}:\d{2}$/.test(raw?.startTime || '') ? raw.startTime : '',
+      endTime: /^\d{2}:\d{2}$/.test(raw?.endTime || '') ? raw.endTime : '',
+      weeks: String(raw?.weeks || '').slice(0, 30),
+      period: Number.isFinite(Number(raw?.period)) ? Math.min(20, Math.max(0, Math.round(Number(raw.period)))) : 0,
+      endPeriod: Number.isFinite(Number(raw?.endPeriod)) ? Math.min(20, Math.max(0, Math.round(Number(raw.endPeriod)))) : 0,
+      importedAt,
+      updatedAt: partial && Number.isFinite(raw?.updatedAt) ? raw.updatedAt : importedAt,
+      reminderDismissed: raw?.reminderDismissed === true
+    };
+  }
+
+  function normalizeCourses(list) {
+    if (!Array.isArray(list)) return [];
+    return dedupeCourses(list.filter(item => item && typeof item === 'object' && String(item.title || '').trim())
+      .map(item => normalizeFields(item, {partial: true}))
+      .filter(Boolean));
+  }
+
+  // 内容身份键：与 course-import.js 的课程身份一致（标题/星期/教师/地点/周次/节次）。
+  // 不含 id——重复导入产生的新 id 旧记录靠内容识别，否则每次导入都堆叠出一份。
+  function contentIdentity(course) {
+    return [course.title, course.weekday, course.teacher, course.location, course.weeks, course.period, course.endPeriod].join('|');
+  }
+
+  // 同内容多条记录只留信息最完整、更新时间最新的一条（清理重复导入留下的脏数据）。
+  function dedupeCourses(list) {
+    const byKey = new Map();
+    const order = [];
+    const score = course => (course.startTime ? 1 : 0) + (course.period > 0 ? 1 : 0) + (course.endPeriod > 0 ? 1 : 0);
+    for (const course of list) {
+      const key = contentIdentity(course);
+      const existing = byKey.get(key);
+      if (!existing) { byKey.set(key, course); order.push(key); continue; }
+      if (score(course) > score(existing) || (score(course) === score(existing) && stampOf(course) >= stampOf(existing))) {
+        byKey.set(key, course);
+      }
+    }
+    return order.map(key => byKey.get(key));
+  }
+
+  function createCourse(raw, now = Date.now()) {
+    const normalized = normalizeFields(raw);
+    if (!normalized) return null;
+    normalized.importedAt = now;
+    normalized.updatedAt = now;
+    normalized.reminderDismissed = false;
+    return normalized;
+  }
+
+  function deleteCourse(list, id) {
+    return list.filter(item => item.id !== id);
+  }
+
+  function stampOf(item) {
+    return Number.isFinite(item.updatedAt) ? item.updatedAt : (Number.isFinite(item.importedAt) ? item.importedAt : 0);
+  }
+
+  // 「新者胜」合并：同 id 内容相同算跳过；课程导入重复执行时不会重复堆叠。
+  function mergeCourses(local, incoming) {
+    const byId = new Map(local.map(item => [String(item.id), item]));
+    const added = [];
+    const updatedIds = new Set();
+    let skipped = 0;
+    const contentKey = item => JSON.stringify([item.title, item.teacher, item.location, item.weekday, item.startTime, item.endTime, item.weeks, item.period, item.endPeriod]);
+    for (const item of incoming) {
+      const id = String(item.id);
+      const current = byId.get(id);
+      if (!current) { byId.set(id, item); added.push(item); continue; }
+      if (contentKey(current) === contentKey(item)) { skipped += 1; continue; }
+      if (stampOf(item) > stampOf(current)) { byId.set(id, item); updatedIds.add(id); }
+      else skipped += 1;
+    }
+    const kept = local.map(item => updatedIds.has(String(item.id)) ? byId.get(String(item.id)) : item);
+    return {courses: [...added, ...kept], added: added.length, updated: updatedIds.size, skipped};
+  }
+
+  function searchCourses(list, keyword) {
+    const q = String(keyword || '').trim().toLocaleLowerCase();
+    if (!q) return list;
+    return list.filter(item =>
+      `${item.title} ${item.teacher} ${item.location}`.toLocaleLowerCase().includes(q));
+  }
+
+  /** 解析周次文本（"1-16周" / "1-16周(单)" / "2-16周(双)" / "单周"）→ 1~20 的集合；无法解析返回 null（表示全周）。 */
+  function parseWeeks(text) {
+    const cleaned = String(text || '').replace(/周/g, '');
+    if (!cleaned) return null;
+    const oddOnly = /单/.test(cleaned);
+    const evenOnly = /双/.test(cleaned);
+    const body = cleaned.replace(/\(.*?\)/g, '').replace(/[单双]/g, '');
+    if (!body) return null;
+    const weeks = new Set();
+    for (const part of body.split(/[,\s]+/)) {
+      const range = part.match(/^(\d+)\s*[-–~]\s*(\d+)$/);
+      if (range) {
+        const from = Number(range[1]), to = Number(range[2]);
+        for (let w = from; w <= to && w <= 20; w++) {
+          if ((oddOnly && w % 2 === 0) || (evenOnly && w % 2 === 1)) continue;
+          weeks.add(w);
+        }
+        continue;
+      }
+      const single = part.match(/^(\d+)$/);
+      if (single) {
+        const w = Number(single[1]);
+        if ((oddOnly && w % 2 === 0) || (evenOnly && w % 2 === 1)) continue;
+        weeks.add(w);
+      }
+    }
+    return weeks.size ? weeks : null;
+  }
+
+  /** 该课程是否在指定周（参考项目 isInWeek 模式）：无周次信息视为全周。 */
+  function isInWeek(course, week) {
+    const weeks = parseWeeks(course.weeks);
+    return !weeks || weeks.has(week);
+  }
+
+  /** 按星期分组：[{weekday, label, items}]，周一~周日在前，未标注星期的排最后；组内按开始时间排序。空分组被过滤。 */
+  function groupByWeekday(list) {
+    const labels = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    const groups = [1, 2, 3, 4, 5, 6, 7].map(weekday => ({
+      weekday, label: labels[weekday - 1],
+      items: list.filter(item => item.weekday === weekday)
+    })).filter(group => group.items.length > 0);
+    const unassigned = list.filter(item => item.weekday === 0);
+    if (unassigned.length) groups.push({weekday: 0, label: '未标注星期', items: unassigned});
+    for (const group of groups) {
+      group.items = group.items.slice().sort((a, b) =>
+        (a.startTime || '99:99').localeCompare(b.startTime || '99:99'));
+    }
+    return groups;
+  }
+
+  window.ShixuCourses = {normalizeCourses, createCourse, deleteCourse, mergeCourses, searchCourses, groupByWeekday, parseWeeks, isInWeek};
+})();

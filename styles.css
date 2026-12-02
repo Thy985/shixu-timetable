@@ -19,7 +19,7 @@ body { margin: 0; min-width: 320px; min-height: 100vh; background: var(--bg); }
 button, input, textarea, select { font: inherit; }
 button { color: inherit; }
 .app-shell { min-height: 100vh; }
-.topbar { width: min(100% - 64px, 1080px); min-height: 78px; margin: 0 auto; display: flex; align-items: center; gap: 36px; border-bottom: 1px solid rgba(225, 231, 223, .8); }
+.topbar { position: relative; width: min(100% - 64px, 1080px); min-height: 78px; margin: 0 auto; display: flex; align-items: center; gap: 36px; border-bottom: 1px solid rgba(225, 231, 223, .8); }
 .brand { display: flex; align-items: center; gap: 11px; text-decoration: none; color: var(--ink); flex: none; }
 .brand-mark { height: 38px; width: 38px; border-radius: 13px; background: #dcebb9; display: grid; place-items: center; }
 .brand-mark svg { width: 24px; height: 24px; fill: none; stroke: #37664a; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
@@ -34,6 +34,11 @@ button { color: inherit; }
 .nav-count { min-width: 20px; padding: 2px 5px; border-radius: 7px; background: #f0f3ed; color: #849084; text-align: center; font-size: 10px; font-variant-numeric: tabular-nums; }
 .nav-item.active .nav-count { background: #dce9d9; color: #446e4d; }
 .top-actions { display: flex; gap: 8px; margin-left: auto; }
+/* —— 顶栏简化：品牌 + 更多菜单（···），仅首页保留顶栏 —— */
+.more-menu { position: absolute; top: calc(100% + 8px); right: 0; z-index: 50; min-width: 168px; padding: 6px; border: 1px solid var(--line); border-radius: 13px; background: #fff; box-shadow: 0 14px 40px rgba(30, 48, 34, .14); }
+.more-menu[hidden] { display: none; }
+.more-menu button { display: block; width: 100%; padding: 9px 12px; border: 0; border-radius: 9px; background: transparent; color: #4c5a4f; font-family: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.more-menu button:hover { background: #f1f5ec; }
 .icon-button { width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid #e5eae2; border-radius: 12px; background: #fbfcf8; color: #778278; cursor: pointer; transition: background .18s, color .18s, border-color .18s; }
 .icon-button:hover { background: #edf2e9; color: var(--green); border-color: #dbe5d7; }
 .icon-button svg, .search-wrap svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
@@ -147,6 +152,9 @@ textarea { min-height: 60px; resize: vertical; line-height: 1.6; }
 
 @media (max-width: 760px) {
   .topbar { width: min(100% - 36px, 620px); min-height: 62px; gap: 16px; }
+  /* 移动端（真机）：品牌 + 更多菜单，去掉桌面导航 */
+  .brand small { display: none; }
+  .more-menu { top: calc(100% + 6px); }
   .brand { gap: 8px; }
   .brand-mark { width: 31px; height: 31px; border-radius: 10px; }
   .brand-mark svg { width: 20px; height: 20px; }
@@ -192,6 +200,11 @@ textarea { min-height: 60px; resize: vertical; line-height: 1.6; }
   .field-label { margin-top: 11px; }
   .modal-actions { margin-top: 18px; }
 }
+@media (max-width: 760px) {
+  /* 顶栏仅首页显示：其余页面全屏沉浸，不占屏幕高度 */
+  body:not(.view-today) .topbar { display: none; }
+  body:not(.view-today) .main-content { padding-top: 10px; }
+}
 @media (max-width: 380px) {
   .topbar { width: calc(100% - 28px); }
   .main-content { width: calc(100% - 28px); }
@@ -224,7 +237,6 @@ textarea { min-height: 60px; resize: vertical; line-height: 1.6; }
 .record-main { display: block; cursor: pointer; }
 .record-meta { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
 .record-time { color: #8b978c; font-size: 10px; letter-spacing: .02em; }
-.record-source { padding: 1px 6px; border-radius: 6px; background: #eef2ea; color: #7d8c7f; font-size: 9px; }
 .record-content { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: #334138; font-size: 12px; line-height: 1.68; word-break: break-word; }
 .record-content.expanded { display: block; -webkit-line-clamp: unset; }
 .record-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
@@ -234,3 +246,77 @@ textarea { min-height: 60px; resize: vertical; line-height: 1.6; }
 .record-edit { width: 100%; min-height: 66px; padding: 8px 10px; border: 1px solid #e7ece3; border-radius: 10px; resize: vertical; font-family: inherit; font-size: 12px; line-height: 1.6; color: #334138; }
 .records-back { margin: 0 0 6px; padding: 4px 8px; border: 0; border-radius: 8px; background: #f3f6f1; color: #7b887c; font-family: inherit; font-size: 10px; cursor: pointer; }
 body.records-mode .content-layout { display: none; }
+/* 课表页：周分组网格，沿用现有卡片风格 */
+body.courses-mode .content-layout { display: none; }
+.courses-page { padding: 18px 0 40px; }
+.courses-title { margin: 2px 0 4px; font-size: 20px; }
+.courses-entry { display: flex; align-items: center; justify-content: space-between; width: 100%; margin: 12px 0 16px; padding: 11px 14px; border: 1px solid #e7ece3; border-radius: 14px; background: #fff; color: #5c6b60; font-family: inherit; font-size: 11px; cursor: pointer; }
+.courses-entry span:first-child { font-size: 13px; font-weight: 600; color: #334138; }
+/* 课表页头部精简：标题 + 导入按钮，无 eyebrow/副标题 */
+.courses-page .records-head { padding-top: 2px; }
+.courses-toolbar { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; }
+#course-search { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid #e7ece3; border-radius: 10px; background: #fff; font-family: inherit; font-size: 11px; color: #334138; }
+.course-summary { color: #98a49a; font-size: 10px; white-space: nowrap; }
+.course-export-btn { padding: 6px 12px; border: 1px solid #e7ece3; border-radius: 9px; background: #fff; color: #5c6b60; font-family: inherit; font-size: 11px; cursor: pointer; white-space: nowrap; }
+.course-export-btn:active { background: #f3f6f1; }
+/* —— 周网格课表（TimetableLayout 语义还原：节次为行、星期为列、课程卡片按节次定位）—— */
+.course-week-bar { display: flex; align-items: center; gap: 8px; margin: 14px 0 12px; }
+.course-week-bar button { padding: 6px 12px; border: 1px solid #e7ece3; border-radius: 9px; background: #fff; color: #5c6b60; font-family: inherit; font-size: 12px; cursor: pointer; }
+.course-week-bar button:active { background: #f3f6f1; }
+.course-week-label { font-size: 13px; font-weight: 600; color: #334138; min-width: 64px; text-align: center; }
+.course-week-today { margin-left: auto; padding: 6px 12px; border: 0; border-radius: 9px; background: #eef2ea; color: #5c6b60; font-family: inherit; font-size: 11px; cursor: pointer; }
+.course-schedule { --period-height: 42px; display: grid; grid-template-columns: 34px repeat(7, minmax(52px, 1fr)); gap: 4px 5px; align-items: stretch; }
+.course-schedule-head { grid-column: 1 / -1; display: grid; grid-template-columns: 34px repeat(7, minmax(52px, 1fr)); gap: 4px 5px; margin-bottom: 2px; }
+.course-day-head { text-align: center; font-size: 11px; font-weight: 600; color: #98a49a; padding: 4px 0 6px; border-bottom: 1px solid #e7ece3; }
+.course-day-head.is-today { color: #3c5c46; border-bottom-color: #3c5c46; }
+.course-period-label { display: flex; align-items: center; justify-content: center; font-size: 10px; color: #b3bdb4; }
+.course-chip { position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 9px; border-radius: 10px; border-left: 3px solid var(--course-color, #3c5c46); background: color-mix(in srgb, var(--course-color, #3c5c46) 12%, #fff); overflow: hidden; cursor: pointer; }
+/* 标题按卡片可容纳行数截断：真机 WebView 的 overflow:hidden 不裁剪文字（已实测），
+   长标题会画到下一行卡片上，看起来像"后面的课程压住前面的课程"。
+   -webkit-line-clamp 是该 WebView 唯一可靠的截断方式；行数由 timetable-render.js 按 span 算出。 */
+.course-chip-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--chip-lines-desktop, 2); overflow: hidden; font-size: 11.5px; font-weight: 600; color: #2b352c; line-height: 1.4; word-break: break-word; }
+.course-chip-teacher { font-size: 10px; color: #7b887c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.course-chip-meta { font-size: 10px; color: #8b978c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.course-chip-delete { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border: 0; border-radius: 50%; background: rgba(255,255,255,.65); color: #8b978c; font-size: 13px; line-height: 1; cursor: pointer; opacity: .55; transition: opacity .12s; }
+.course-chip:hover .course-chip-delete, .course-chip-delete:focus-visible { opacity: 1; }
+.course-chip-delete:hover { background: #fdecea; color: #c1544b; }
+.course-list-fallback { margin-top: 18px; }
+.course-day-label { font-size: 12px; font-weight: 600; color: #5c6b60; margin: 0 0 8px; }
+.course-list-fallback .course-chip { display: flex; flex-direction: row; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 8px; }
+.course-list-fallback .course-chip-title { flex: 1; display: block; -webkit-line-clamp: unset; overflow: visible; }
+.course-list-fallback .course-chip-teacher, .course-list-fallback .course-chip-meta { flex-shrink: 0; }
+.course-chip.is-conflict { border-left-width: 3px; border-left-style: double; }
+.course-chip.is-conflict .course-chip-title::after { content: " ⚠"; color: #c07a3c; font-size: 10px; }
+
+/* 重叠组展开列表（网格下方） */
+.conflict-list { margin-top: 12px; padding: 12px 14px; border: 1px solid #f0e3c8; border-radius: 12px; background: #fdf8ee; }
+.conflict-list-head { margin-bottom: 8px; color: #8a6d3b; font-size: 11px; font-weight: 600; }
+.conflict-list-item { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px dashed #eadfc4; color: #5c4a2b; font-size: 11px; }
+.conflict-list-item:last-child { border-bottom: 0; }
+.conflict-list-item span { color: #8b7c58; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* —— 响应式：小屏 7 列整屏放下 ——
+   原先 minmax(52px, 1fr) 在手机上总宽超出屏幕，周六/周日被挤出、标题一字一行。
+   改为等分列（minmax(0,1fr)）+ 紧凑字号；删除入口收进课程详情弹层，
+   卡片不再被 × 按钮挤占首行宽度。 */
+@media (max-width: 600px) {
+  .course-schedule { --period-height: 46px; grid-template-columns: 22px repeat(7, minmax(0, 1fr)); gap: 3px; }
+  .course-day-head { font-size: 10px; padding: 2px 0 4px; }
+  .course-period-label { font-size: 9px; }
+  .course-chip { padding: 5px 4px 5px 6px; border-left-width: 2px; border-radius: 7px; gap: 1px; }
+  .course-chip-title { font-size: 10px; line-height: 1.25; -webkit-line-clamp: var(--chip-lines-mobile, 2); }
+  .course-chip-teacher { font-size: 8.5px; }
+  .course-chip-meta { display: none; }
+  .course-chip-delete { display: none; }
+}
+
+/* —— 课程详情视图 —— */
+.course-detail-backdrop { position: fixed; inset: 0; background: rgba(20, 26, 22, .35); z-index: 40; }
+.course-detail { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 41; width: min(320px, calc(100vw - 32px)); background: #fff; border-radius: 16px; padding: 16px 18px; box-shadow: 0 12px 40px rgba(20, 26, 22, .18); }
+.course-detail-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; color: #334138; font-size: 14px; }
+.course-detail-close { width: 26px; height: 26px; border: 0; border-radius: 50%; background: #f3f6f1; color: #5c6b60; font-size: 15px; line-height: 1; cursor: pointer; }
+.course-detail-rows { display: grid; gap: 8px; margin: 0 0 14px; }
+.course-detail-rows div { display: flex; justify-content: space-between; gap: 12px; }
+.course-detail-rows dt { color: #98a49a; font-size: 11px; white-space: nowrap; }
+.course-detail-rows dd { margin: 0; color: #334138; font-size: 12px; font-weight: 600; text-align: right; word-break: break-word; }
+.course-detail-delete { width: 100%; padding: 9px; border: 0; border-radius: 10px; background: #fdecea; color: #c1544b; font-family: inherit; font-size: 12px; cursor: pointer; }
