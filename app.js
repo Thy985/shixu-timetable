@@ -1179,7 +1179,46 @@
       render(); return {...existing};
     },
     toggleTask: id => toggleTask(id),
-    showToast: message => showToast(message)
+    showToast: message => showToast(message),
+    // ── 记录 / 课程：AppFunctions 通过这里读写，避免绕过 save* 的失败处理 ──
+    getRecords: () => records.map(record => ({...record})),
+    addRecord(content, source = 'manual') {
+      const entry = window.ShixuRecords.createRecord(content, {source});
+      if (!entry) return false;
+      if (!saveRecords([entry, ...records])) return false;
+      render(); return entry;
+    },
+    deleteRecord(id) {
+      const existing = records.find(record => record.id === id);
+      if (!existing) return false;
+      if (!saveRecords(window.ShixuRecords.deleteRecord(records, id))) return false;
+      render(); return {...existing};
+    },
+    getCourses: () => courses.map(course => ({...course})),
+    /** 当前学期周次：有学期锚点时按今天精确计算（导入时存的 termWeek 会随日期过期）。 */
+    getTermWeek() {
+      if (termStartISO) {
+        const week = window.ShixuCourseImport.termWeekOf(todayISO, {termStartISO});
+        if (week >= 1) return week;
+      }
+      return termWeekKnown ? termWeek : 0;
+    },
+    addCourse(fields) {
+      const created = window.ShixuCourses.createCourse(fields);
+      if (!created) return false;
+      if (!saveCourses(window.ShixuCourses.normalizeCourses([...courses, created]))) return false;
+      // 课程变更立即反映到今天/日程（与课程编辑弹层同一路径）。
+      saveTasks(syncCourseTasks(tasks));
+      render(); return created;
+    },
+    deleteCourse(id) {
+      const existing = courses.find(course => course.id === id);
+      if (!existing) return false;
+      if (!saveCourses(window.ShixuCourses.deleteCourse(courses, id))) return false;
+      // syncCourseTasks 从 courses 重建课程任务，删掉的课会随之从今天/日程移除。
+      saveTasks(syncCourseTasks(tasks));
+      render(); return {...existing};
+    }
   };
   // ── AppFunctions 桥接层 ──────────────────────────────────────
   // 由 Android 原生层（TaskBridge）通过 evaluateJavascript 调用。
@@ -1330,8 +1369,147 @@
         tasks: tasks.map(t => ({id: t.id, title: t.title, date: t.date, time: t.time || null, category: t.category, priority: t.priority, done: t.done}))
       };
       window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(result));
+    },
+    // ── 记录 ────────────────────────────────────────────────
+    createRecord(params, callbackId) {
+      const entry = bridge.addRecord(String(params.content || ''), 'agent');
+      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(
+        entry ? {success:true, message:'记录已保存', recordId:entry.id, content:entry.content}
+              : {success:false, message:'记录内容为空或存储空间不足'}
+      ));
+    },
+    searchRecords(params, callbackId) {
+      const query = String(params.query || '').trim().toLocaleLowerCase();
+      if (query.length < 1) { window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify([])); return; }
+      const list = window.ShixuRecords.sortNewestFirst(
+        window.ShixuRecords.searchRecords(bridge.getRecords(), query));
+      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(list.map(toRecordSummary)));
+    },
+    listRecords(params, callbackId) {
+      let list = bridge.getRecords();
+      if (params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date)) {
+        list = list.filter(r => recordDayOf(r.createdAt) === params.date);
+      }
+      const limit = Math.min(100, Math.max(1, Number(params.limit) || 20));
+      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(
+        window.ShixuRecords.sortNewestFirst(list).slice(0, limit).map(toRecordSummary)));
+    },
+    deleteRecord(params, callbackId) {
+      const query = String(params.query || '').trim();
+      if (query.length < 2) { window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false, message:'关键词至少 2 个字符'})); return; }
+      const matched = bridge.getRecords()
+        .filter(r => r.content.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+      if (matched.length === 1) {
+        const deleted = bridge.deleteRecord(matched[0].id);
+        window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(
+          deleted ? {success:true, message:'记录已删除', recordId:matched[0].id, content:matched[0].content}
+                  : {success:false, message:'删除失败（存储空间不足）'}));
+      } else if (matched.length > 1) {
+        const previews = matched.slice(0, 3).map((r, i) => `${i + 1}.「${r.content.slice(0, 20)}」`).join('、');
+        window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false, message:`找到 ${matched.length} 条匹配，请用更具体的关键词：${previews}`}));
+      } else {
+        window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false, message:`未找到包含「${query}」的记录`}));
+      }
+    },
+    // ── 课程 ────────────────────────────────────────────────
+    getTodayCourses(params, callbackId) {
+      const weekday = new Date(`${bridge.getToday()}T12:00:00`).getDay() || 7;
+      const week = bridge.getTermWeek();
+      // 周次未知（0）时不过滤：拿 1 去过滤会让双周课在今天整门消失。
+      const list = bridge.getCourses()
+        .filter(c => c.weekday === weekday && c.period > 0 && (!(week > 0) || window.ShixuCourses.isInWeek(c, week)))
+        .sort((a, b) => a.period - b.period);
+      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(list.map(toCourseSummary)));
+    },
+    getWeekTimetable(params, callbackId) {
+      const week = Math.min(25, Math.max(1, Number(params.week) || bridge.getTermWeek() || 1));
+      const groups = window.ShixuCourses.weekTimetable(bridge.getCourses(), week);
+      const flat = groups.flatMap(group => group.items.map(toCourseSummary));
+      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(flat));
+    },
+    listCourses(params, callbackId) {
+      const query = String(params.query || '').trim().toLocaleLowerCase();
+      let list = bridge.getCourses();
+      if (query) {
+        list = list.filter(c => `${c.title} ${c.teacher} ${c.location}`.toLocaleLowerCase().includes(query));
+      }
+      list = list.slice().sort((a, b) => (a.weekday || 8) - (b.weekday || 8) || a.period - b.period);
+      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(list.map(toCourseSummary)));
+    },
+    createCourse(params, callbackId) {
+      const weekday = Math.min(7, Math.max(0, Math.round(Number(params.weekday)) || 0));
+      const period = Math.min(20, Math.max(0, Math.round(Number(params.period)) || 0));
+      const endPeriod = Math.max(period, Math.min(20, Math.round(Number(params.endPeriod)) || period));
+      const created = bridge.addCourse({
+        title: String(params.title || '').slice(0, 120),
+        teacher: String(params.teacher || '').slice(0, 60),
+        location: String(params.location || '').slice(0, 60),
+        weekday, period, endPeriod,
+        weeks: String(params.weeks || '').slice(0, 30),
+        startTime: String(params.startTime || ''),
+        endTime: String(params.endTime || '')
+      });
+      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(
+        created ? {success:true, message:`已添加课程「${created.title}」`, courseId:created.id, courseTitle:created.title}
+                : {success:false, message:'课程名称不能为空或存储空间不足'}
+      ));
+    },
+    deleteCourse(params, callbackId) {
+      const query = String(params.query || '').trim();
+      if (query.length < 2) { window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false, message:'关键词至少 2 个字符'})); return; }
+      const matched = bridge.getCourses()
+        .filter(c => c.title.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+      if (matched.length === 1) {
+        const deleted = bridge.deleteCourse(matched[0].id);
+        window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(
+          deleted ? {success:true, message:`已删除课程「${deleted.title}」，对应课程任务一并移除`, courseId:matched[0].id, courseTitle:matched[0].title}
+                  : {success:false, message:'删除失败（存储空间不足）'}));
+      } else if (matched.length > 1) {
+        const titles = matched.map((c, i) => `${i + 1}.「${c.title}」`).join('、');
+        window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false, message:`找到 ${matched.length} 门匹配，请用更具体的名称：${titles}`}));
+      } else {
+        window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify({success:false, message:`未找到名称包含「${query}」的课程`}));
+      }
+    },
+    // ── 任务查询补充 ────────────────────────────────────────
+    getOverdueTasks(params, callbackId) {
+      const today = bridge.getToday();
+      const list = bridge.getTasks()
+        .filter(t => !t.done && t.date < today)
+        .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '99:99').localeCompare(b.time || '99:99'));
+      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(list.map(t => ({
+        id: t.id, title: t.title, date: t.date, time: t.time || null,
+        category: t.category, priority: t.priority, done: t.done
+      }))));
     }
   };
+  // AppFunction 返回给原生层的记录/课程摘要（字段与 Kotlin 的 @AppFunctionSerializable 一一对应）。
+  function toRecordSummary(record) {
+    const d = new Date(record.createdAt);
+    const pad2 = n => String(n).padStart(2, '0');
+    return {
+      id: record.id,
+      content: record.content,
+      createdAt: `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`,
+      source: record.source || 'manual'
+    };
+  }
+  function toCourseSummary(course) {
+    const weekdayLabels = ['未标注', '周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    return {
+      id: course.id,
+      title: course.title,
+      teacher: course.teacher || '',
+      location: course.location || '',
+      weekday: course.weekday || 0,
+      weekdayLabel: weekdayLabels[course.weekday] || '未标注',
+      period: course.period || 0,
+      endPeriod: course.endPeriod || course.period || 0,
+      weeks: course.weeks || '',
+      startTime: course.startTime || '',
+      endTime: course.endTime || ''
+    };
+  }
   // 新版本提示：检测到 waiting worker 时才出现，点击 skipWaiting 后刷新；不做自动刷新。
   function showUpdateHint(registration) {
     if (document.querySelector('#sw-update')) return;

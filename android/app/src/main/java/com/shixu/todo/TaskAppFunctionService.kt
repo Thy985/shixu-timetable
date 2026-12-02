@@ -134,6 +134,118 @@ abstract class BaseTaskAppFunctionService : AppFunctionService() {
      */
     @AppFunctionDeclaration(isDescribedByKDoc = true)
     suspend fun getTodaySummary(): TodaySummary = TaskBridge.getTodaySummary()
+
+    /**
+     * 查看已逾期且未完成的任务（日期早于今天）。
+     *
+     * @return 逾期任务列表，按日期从早到晚排序
+     */
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
+    suspend fun getOverdueTasks(): List<TaskSummary> = TaskBridge.getOverdueTasks()
+
+    // ── 记录 ──────────────────────────────────────────────────
+
+    /**
+     * 保存一条随手记录（一句话、想法或刚发生的事）。
+     *
+     * @param content 记录内容（必填，最多 2000 字符）
+     * @return 保存结果，包含记录 ID 和内容
+     */
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
+    suspend fun createRecord(content: String): RecordResult = TaskBridge.createRecord(content)
+
+    /**
+     * 按内容关键词搜索记录。
+     *
+     * @param query 搜索关键词（至少 1 个字符）
+     * @return 匹配的记录列表，按时间从新到旧
+     */
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
+    suspend fun searchRecords(query: String): List<RecordSummary> = TaskBridge.searchRecords(query)
+
+    /**
+     * 列出最近的记录。
+     *
+     * @param date 只看某一天的记录（YYYY-MM-DD）；为空则不限日期
+     * @param limit 最多返回条数（默认 20，最大 100）
+     * @return 记录列表，按时间从新到旧
+     */
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
+    suspend fun listRecords(
+        date: String? = null,
+        limit: Int? = null
+    ): List<RecordSummary> = TaskBridge.listRecords(date, limit)
+
+    /**
+     * 按内容关键词删除一条记录；关键词匹配到多条时会要求更具体。
+     *
+     * @param query 记录内容关键词（至少 2 个字符）
+     * @return 删除结果
+     */
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
+    suspend fun deleteRecord(query: String): RecordResult = TaskBridge.deleteRecord(query)
+
+    // ── 课程表 ────────────────────────────────────────────────
+
+    /**
+     * 查看今天要上的课（按当前学期周次过滤单双周）。
+     *
+     * @return 今天的课程列表，按节次排序
+     */
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
+    suspend fun getTodayCourses(): List<CourseSummary> = TaskBridge.getTodayCourses()
+
+    /**
+     * 查看某一周的课表。
+     *
+     * @param week 学期周次（1-25）；为空则使用当前周
+     * @return 该周课程列表，按星期和节次排序
+     */
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
+    suspend fun getWeekTimetable(week: Int? = null): List<CourseSummary> =
+        TaskBridge.getWeekTimetable(week)
+
+    /**
+     * 搜索课程（按课程名、教师或地点）。
+     *
+     * @param query 关键词；为空则列出全部课程
+     * @return 课程列表，按星期和节次排序
+     */
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
+    suspend fun listCourses(query: String? = null): List<CourseSummary> = TaskBridge.listCourses(query)
+
+    /**
+     * 往课表里添加一门课程。
+     *
+     * @param title 课程名称（必填，最多 120 字符）
+     * @param weekday 星期：1=周一 … 7=周日，0=未标注；为空则未标注
+     * @param period 开始节次（1-20）；为空则未标注
+     * @param endPeriod 结束节次（1-20）；为空则与开始节次相同
+     * @param teacher 教师（可选）
+     * @param location 地点（可选）
+     * @param weeks 周次，如 1-16周 / 1-16周(单)；为空表示全周
+     * @return 添加结果，包含课程 ID 和名称
+     */
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
+    suspend fun createCourse(
+        title: String,
+        weekday: Int? = null,
+        period: Int? = null,
+        endPeriod: Int? = null,
+        teacher: String? = null,
+        location: String? = null,
+        weeks: String? = null
+    ): CourseResult = TaskBridge.createCourse(title, weekday, period, endPeriod, teacher, location, weeks)
+
+    /**
+     * 按课程名关键词删除课程；匹配到多门时会要求更具体的名称。
+     * 对应的课程任务会一并从今天和日程中移除。
+     *
+     * @param query 课程名关键词（至少 2 个字符）
+     * @return 删除结果
+     */
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
+    suspend fun deleteCourse(query: String): CourseResult = TaskBridge.deleteCourse(query)
 }
 
 // 注意：具体 Service 类由 KSP 编译器生成（实现函数调度与生命周期），
@@ -169,6 +281,68 @@ data class TaskSummary(
     val priority: String,
     /** 是否已完成 */
     val done: Boolean
+)
+
+@AppFunctionSerializable(isDescribedByKDoc = true)
+data class RecordResult(
+    /** 操作是否成功 */
+    val success: Boolean,
+    /** 结果消息 */
+    val message: String,
+    /** 记录 ID */
+    val recordId: String? = null,
+    /** 记录内容 */
+    val content: String? = null
+)
+
+@AppFunctionSerializable(isDescribedByKDoc = true)
+data class RecordSummary(
+    /** 记录 ID */
+    val id: String,
+    /** 记录内容 */
+    val content: String,
+    /** 创建时间 YYYY-MM-DD HH:mm */
+    val createdAt: String,
+    /** 来源：manual（手动记录）/ agent（系统 AI 写入） */
+    val source: String
+)
+
+@AppFunctionSerializable(isDescribedByKDoc = true)
+data class CourseResult(
+    /** 操作是否成功 */
+    val success: Boolean,
+    /** 结果消息 */
+    val message: String,
+    /** 课程 ID */
+    val courseId: String? = null,
+    /** 课程名称 */
+    val courseTitle: String? = null
+)
+
+@AppFunctionSerializable(isDescribedByKDoc = true)
+data class CourseSummary(
+    /** 课程 ID */
+    val id: String,
+    /** 课程名称 */
+    val title: String,
+    /** 教师 */
+    val teacher: String,
+    /** 上课地点 */
+    val location: String,
+    /** 星期：1=周一 … 7=周日，0=未标注 */
+    val weekday: Int,
+    /** 星期中文标签，如"周一" */
+    val weekdayLabel: String,
+    /** 开始节次；0 表示未排节次 */
+    val period: Int,
+    /** 结束节次 */
+    val endPeriod: Int,
+    /** 周次文本，如"1-16周(单)"；空表示全周 */
+    val weeks: String,
+    /** 开始时间 HH:mm 或空 */
+    val startTime: String,
+    /** 结束时间 HH:mm 或空 */
+    val endTime: String
 )
 
 @AppFunctionSerializable(isDescribedByKDoc = true)

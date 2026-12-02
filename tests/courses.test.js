@@ -184,3 +184,23 @@ test('findConflicts：同节次单双周分班不误报，真重叠才报', () =
   const noPeriod = {...overlap, id: 'np', period: 0, endPeriod: 0};
   assert.equal(C.findConflicts([overlap, noPeriod]).length, 0);
 });
+
+test('weekTimetable：按周次过滤、只含有节次课程、组内按节次排序', () => {
+  const list = [
+    {id: 'a', title: 'A', weekday: 1, period: 5, endPeriod: 6, weeks: '1-16周'},
+    {id: 'b', title: 'B', weekday: 1, period: 1, endPeriod: 2, weeks: '1-16周'},
+    {id: 'c', title: 'C', weekday: 1, period: 3, endPeriod: 4, weeks: '1-16周(双)'},
+    {id: 'd', title: 'D', weekday: 3, period: 1, endPeriod: 2, weeks: '1-16周'},
+    {id: 'e', title: 'E', weekday: 2, period: 1, endPeriod: 2, weeks: '17-18周'},
+    {id: 'f', title: '实践课', weekday: 0, period: 0, endPeriod: 0, weeks: '1-18周'}
+  ];
+  const week3 = C.weekTimetable(list, 3);
+  assert.deepEqual(week3.map(g => g.weekday).join(','), '1,3', '第 3 周只有周一和周三有课');
+  assert.deepEqual(week3[0].items.map(i => i.id).join(','), 'b,a', '周一按节次排序，双周课 C 不出现');
+  assert.equal(week3[0].label, '周一');
+  const week4 = C.weekTimetable(list, 4);
+  assert.deepEqual(week4[0].items.map(i => i.id).join(','), 'b,c,a', '第 4 周双周课 C 出现');
+  assert.equal(week4.some(g => g.items.some(i => i.id === 'f')), false, '无节次课程不进周课表');
+  const unknown = C.weekTimetable(list, 0);
+  assert.deepEqual(unknown.map(g => g.weekday).join(','), '1,2,3', '周次未知时不过滤（宁可多列）');
+});

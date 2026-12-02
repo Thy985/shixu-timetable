@@ -169,6 +169,24 @@
     return conflicts;
   }
 
+  /**
+   * 某周的课表视图：[{weekday, label, items}]，只含有星期和节次的课程，
+   * 组内按节次排序（与网格从上到下一致），空天被过滤。
+   * 供 AppFunctions 的 getWeekTimetable 使用——与 groupByWeekday 的区别是：
+   * 这里按周次过滤并排除"未排节次"课程，语义是"这一周实际要上的课"。
+   */
+  function weekTimetable(list, week) {
+    const labels = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    // week <= 0 表示学期周次未知：不过滤，宁可多列也不把课漏掉（与 expandCourseTasks 同一原则）。
+    const inWeek = item => !(week > 0) || isInWeek(item, week);
+    return [1, 2, 3, 4, 5, 6, 7].map(weekday => ({
+      weekday,
+      label: labels[weekday - 1],
+      items: list.filter(item => item.weekday === weekday && item.period > 0 && inWeek(item))
+        .sort((a, b) => a.period - b.period || (a.endPeriod || a.period) - (b.endPeriod || b.period))
+    })).filter(group => group.items.length > 0);
+  }
+
   /** 按星期分组：[{weekday, label, items}]，周一~周日在前，未标注星期的排最后；组内按开始时间排序。空分组被过滤。 */
   function groupByWeekday(list) {
     const labels = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
@@ -185,5 +203,5 @@
     return groups;
   }
 
-  window.ShixuCourses = {normalizeCourses, createCourse, deleteCourse, mergeCourses, searchCourses, groupByWeekday, parseWeeks, isInWeek, weeksIntersect, findConflicts};
+  window.ShixuCourses = {normalizeCourses, createCourse, deleteCourse, mergeCourses, searchCourses, groupByWeekday, weekTimetable, parseWeeks, isInWeek, weeksIntersect, findConflicts};
 })();
