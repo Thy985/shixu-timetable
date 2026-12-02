@@ -62,9 +62,54 @@ internal object TaskBridge {
             callJs("completeTask", jsonObject("query" to query)).toTaskResult()
         }
 
+    /**
+     * 按标题关键词恢复任务（撤销完成）。
+     */
+    suspend fun reopenTask(query: String): TaskResult =
+        withContext(Dispatchers.Main) {
+            callJs("reopenTask", jsonObject("query" to query)).toTaskResult()
+        }
+
+    /**
+     * 把逾期任务顺延到今天。
+     */
+    suspend fun postponeTask(query: String): TaskResult =
+        withContext(Dispatchers.Main) {
+            callJs("postponeTask", jsonObject("query" to query)).toTaskResult()
+        }
+
+    /**
+     * 改期：按标题关键词 + 目标日期（YYYY-MM-DD，可选时间 HH:mm）。
+     */
+    suspend fun updateTask(
+        query: String,
+        date: String?,
+        time: String?
+    ): TaskResult = withContext(Dispatchers.Main) {
+        callJs("updateTask", jsonObject(
+            "query" to query, "date" to date, "time" to time
+        )).toTaskResult()
+    }
+
     suspend fun deleteTask(query: String): TaskResult =
         withContext(Dispatchers.Main) {
             callJs("deleteTask", jsonObject("query" to query)).toTaskResult()
+        }
+
+    /**
+     * 关键词搜索任务（标题/备注匹配）。
+     */
+    suspend fun searchTasks(query: String): List<TaskSummary> =
+        withContext(Dispatchers.Main) {
+            parseTaskList(callJs("searchTasks", jsonObject("query" to query)))
+        }
+
+    /**
+     * 本周安排：从给定日期（默认今天所在周）起 7 天内的任务。
+     */
+    suspend fun getWeekSchedule(startDate: String? = null): List<TaskSummary> =
+        withContext(Dispatchers.Main) {
+            parseTaskList(callJs("getWeekSchedule", jsonObject("startDate" to startDate)))
         }
 
     suspend fun listTasks(date: String?, status: String?): List<TaskSummary> =

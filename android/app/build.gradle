@@ -3,6 +3,18 @@ plugins {
     id 'com.google.devtools.ksp'
 }
 
+// Web → Android assets 同步：构建前自动将根目录 Web 资源拷贝到 assets/www
+task syncWebAssets(type: Exec) {
+    description = 'Sync web root files to android assets/www'
+    group = 'build'
+    def projectRoot = rootDir.parentFile
+    commandLine 'node', "${projectRoot}/sync-assets.js"
+}
+
+tasks.named('preBuild') {
+    dependsOn 'syncWebAssets'
+}
+
 android {
     namespace 'com.shixu.todo'
     compileSdk 37

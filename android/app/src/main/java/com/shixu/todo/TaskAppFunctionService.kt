@@ -54,6 +54,39 @@ abstract class BaseTaskAppFunctionService : AppFunctionService() {
     suspend fun completeTask(query: String): TaskResult = TaskBridge.completeTask(query)
 
     /**
+     * 按标题关键词恢复任务（撤销完成）。
+     *
+     * @param query 任务标题关键词（至少 2 个字符）
+     * @return 恢复结果
+     */
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
+    suspend fun reopenTask(query: String): TaskResult = TaskBridge.reopenTask(query)
+
+    /**
+     * 把逾期任务顺延到今天。
+     *
+     * @param query 任务标题关键词（至少 2 个字符）
+     * @return 顺延结果
+     */
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
+    suspend fun postponeTask(query: String): TaskResult = TaskBridge.postponeTask(query)
+
+    /**
+     * 按标题关键词改期任务。
+     *
+     * @param query 任务标题关键词（至少 2 个字符）
+     * @param date 目标日期 YYYY-MM-DD（必填）
+     * @param time 目标时间 HH:mm；可选
+     * @return 改期结果
+     */
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
+    suspend fun updateTask(
+        query: String,
+        date: String,
+        time: String? = null
+    ): TaskResult = TaskBridge.updateTask(query, date, time)
+
+    /**
      * 按标题关键词删除任务。
      *
      * @param query 任务标题关键词（至少 2 个字符）
@@ -61,6 +94,25 @@ abstract class BaseTaskAppFunctionService : AppFunctionService() {
      */
     @AppFunctionDeclaration(isDescribedByKDoc = true)
     suspend fun deleteTask(query: String): TaskResult = TaskBridge.deleteTask(query)
+
+    /**
+     * 关键词搜索任务（标题或备注匹配）。
+     *
+     * @param query 搜索关键词（至少 2 个字符）
+     * @return 匹配的任务列表
+     */
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
+    suspend fun searchTasks(query: String): List<TaskSummary> = TaskBridge.searchTasks(query)
+
+    /**
+     * 查看本周安排。
+     *
+     * @param startDate 本周起始日期 YYYY-MM-DD；为空则取今天所在周的周一
+     * @return 7 天内的任务列表
+     */
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
+    suspend fun getWeekSchedule(startDate: String? = null): List<TaskSummary> =
+        TaskBridge.getWeekSchedule(startDate)
 
     /**
      * 列出任务清单。
