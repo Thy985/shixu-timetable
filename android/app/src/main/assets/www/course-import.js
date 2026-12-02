@@ -64,48 +64,69 @@
       }
       // 诊断已移除：真机定位完成后不再需要生产日志。
       for (const cell of table.querySelectorAll('td.td_wrap')) {
-        const con = cell.querySelector('.timetable_con');
-        if (!con) continue;
-        const titleNode = con.querySelector('.title');
-        // .title 里是 <font color="blue">课程名</font>，textContent 直接取。
-        // glyphicon 图标是私有区字符（U+E000~U+F8FF），标题里同样要清理。
-        const title = titleNode?.textContent.replace(/[-]/g, '').trim();
-        if (!title) continue;
-        // 段落信息：教师 / 地点 / 节次周次文本。
-        const paragraphs = [...con.querySelectorAll('p')].map(p => {
-          // title 属性在内层 span 上（<p><span title="教师 ">…），优先取内层。
-          const labeled = p.querySelector('[title]');
-          const label = (labeled?.getAttribute('title') || p.getAttribute('title') || '').trim();
-          // textContent 含 glyphicon 私有区字符（U+E000~U+F8FF），清理后才是真实文本（保留连字符，教室名如 西10-C125）。
-          const text = p.textContent.replace(/[-]/g, '').replace(/\s+/g, ' ').trim();
-          return {label, text};
-        });
-        const periodText = paragraphs.find(p => p.label.includes('节') && p.label.includes('周'))?.text || '';
-        const location = paragraphs.find(p => p.label.includes('地点'))?.text || '';
-        const teacher = paragraphs.find(p => p.label.includes('教师'))?.text || '';
+        // 同一格可能叠放多门课（调课/分班）：真实页面一个 td 里有多个 .timetable_con，
+        // 只取第一个会整条丢掉后面的课（如"形势与政策（三）"与"党史"同在周二 9-10 节）。
+        const cons = typeof cell.querySelectorAll === 'function' ? [...cell.querySelectorAll('.timetable_con')] : [];
+        if (!cons.length) {
+          const single = cell.querySelector('.timetable_con');
+          if (single) cons.push(single);
+        }
         // 真实页面语义（真机验证）：td id="星期-时段行"——首段是星期（1~7），
         // 次段是时段行号；节次优先从单元格文本 "(3-4节)" 提取，失败时回退 id 次段。
         const parts = (cell.id || '').split('-').map(Number);
         const weekday = Number.isFinite(parts[0]) ? parts[0] : 0;
-        const periodMatch = periodText.match(/\((\d+)-(\d+)节\)/);
-        const period = periodMatch ? Number(periodMatch[1]) : (Number.isFinite(parts[1]) ? parts[1] : 0);
-        const endPeriod = periodMatch ? Number(periodMatch[2]) : period;
-        // 保留单双周后缀（如 "1-16周(单)"），由 courses.js parseWeeks 解析为单周集合。
-        const weeksMatch = periodText.match(/(\d+-\d+周(?:\([^)]*\))?)/);
-        courses.push({
-          title,
-          teacher: teacher.replace(/^\s+/, ''),
-          location,
-          weekday,
-          startTime: '',
-          endTime: '',
-          weeks: weeksMatch ? weeksMatch[1] : '',
-          period: Number.isFinite(period) ? period : 0,
-          endPeriod: Number.isFinite(endPeriod) ? endPeriod : (Number.isFinite(period) ? period : 0)
-        });
+        for (const con of cons) {
+          const titleNode = con.querySelector('.title');
+          // .title 里是 <font color="blue">课程名</font>，textContent 直接取。
+          // glyphicon 图标是私有区字符（U+E000~U+F8FF），标题里同样要清理。
+          const title = titleNode?.textContent.replace(/[-]/g, '').trim();
+          if (!title) continue;
+          // 段落信息：教师 / 地点 / 节次周次文本。
+          const paragraphs = [...con.querySelectorAll('p')].map(p => {
+            // title 属性在内层 span 上（<p><span title="教师 ">…），优先取内层。
+            const labeled = p.querySelector('[title]');
+            const label = (labeled?.getAttribute('title') || p.getAttribute('title') || '').trim();
+            // textContent 含 glyphicon 私有区字符（U+E000~U+F8FF），清理后才是真实文本（保留连字符，教室名如 西10-C125）。
+            const text = p.textContent.replace(/[-]/g, '').replace(/\s+/g, ' ').trim();
+            return {label, text};
+          });
+          const periodText = paragraphs.find(p => p.label.includes('节') && p.label.includes('周'))?.text || '';
+          const location = paragraphs.find(p => p.label.includes('地点'))?.text || '';
+          const teacher = paragraphs.find(p => p.label.includes('教师'))?.text || '';
+          const periodMatch = periodText.match(/\((\d+)-(\d+)节\)/);
+          const period = periodMatch ? Number(periodMatch[1]) : (Number.isFinite(parts[1]) ? parts[1] : 0);
+          const endPeriod = periodMatch ? Number(periodMatch[2]) : period;
+          courses.push({
+            title,
+            teacher: teacher.replace(/^\s+/, ''),
+            location,
+            weekday,
+            startTime: '',
+            endTime: '',
+            weeks: parseGridWeeks(periodText),
+            period: Number.isFinite(period) ? period : 0,
+            endPeriod: Number.isFinite(endPeriod) ? endPeriod : (Number.isFinite(period) ? period : 0)
+          });
+        }
       }
     }
     return dedupeCourses(courses.filter(course => course.title));
+  }
+
+  /**
+   * 网格单元格周次文本 → 课程 weeks 字段。
+   * 真实页面会出现多段周次（"(5-6节)1-2周,4-16周"、"1-5周,7周"）：旧实现只取第一段，
+   * 马原被截成"1-2周"后第 3 周起整门课消失。这里保留全部段，去掉节次前缀。
+   * @param {string} periodText 形如 "(5-6节)1-2周,4-16周"
+   * @returns {string} 形如 "1-2周,4-16周"；无周次信息返回 ''
+   */
+  function parseGridWeeks(periodText) {
+    const text = String(periodText || '');
+    // 节次括号之后的部分才是周次；没有括号时退回全文（兼容 "(1-2节)1-16周" 之外的写法）。
+    const afterPeriod = text.includes('节') ? text.slice(text.indexOf('节') + 1) : text;
+    const segments = afterPeriod.match(/\d+(?:\s*[-–~]\s*\d+)?\s*周(?:\([^)]*\))?/g);
+    if (!segments) return '';
+    return segments.map(segment => segment.replace(/\s+/g, '')).join(',');
   }
 
   /**
@@ -330,9 +351,10 @@
     const byKey = new Map();
     const result = [];
     for (const course of courses) {
-      // key 含 weekday：同课不同班次（单双周分班）是真实不同记录，不合并。
+      // key 含 weekday + 节次 + 周次：同一门课在同一天不同节次（如马原周一 5-6 节与 9-10 节）
+      // 是真实两条记录。旧 key 不含节次，第二段会被当重复整条丢弃。
       // 假重叠（同课旧脏记录星期错）由导入合并时的清理逻辑处理（见 app.js）。
-      const key = `${course.title}|${course.weekday}|${course.teacher}|${course.location}`;
+      const key = `${course.title}|${course.weekday}|${course.period}|${course.endPeriod}|${course.weeks}|${course.teacher}|${course.location}`;
       const existing = byKey.get(key);
       if (!existing) { byKey.set(key, course); result.push(course); continue; }
       const score = c => (c.startTime ? 1 : 0) + (c.period > 0 ? 1 : 0);
@@ -395,6 +417,85 @@
         source: 'course-import'
       }];
     });
+  }
+
+  /** ISO 日期的星期几（1=周一…7=周日）。 */
+  function isoWeekday(iso) {
+    const day = new Date(`${iso}T12:00:00`).getDay();
+    return day === 0 ? 7 : day;
+  }
+
+  /** 两个 ISO 日期相差的天数（to - from）。 */
+  function diffDays(fromISO, toISOValue) {
+    const from = new Date(`${fromISO}T12:00:00`);
+    const to = new Date(`${toISOValue}T12:00:00`);
+    return Math.round((to - from) / 86400000);
+  }
+
+  /**
+   * 某日期属于学期第几周。
+   * 有学期锚点（第 1 周周一）时按锚点精确计算；否则以"当前周 + 日期偏移"近似——
+   * 周次过滤宁可近似也不能把课全滤掉（旧实现根本不过滤周次）。
+   */
+  function termWeekOf(iso, opts = {}) {
+    if (opts.termStartISO) {
+      const week = Math.floor(diffDays(opts.termStartISO, iso) / 7) + 1;
+      return week >= 1 ? week : 0;
+    }
+    const anchorISO = opts.todayISO || iso;
+    const baseWeek = Number(opts.termWeek) || 0;
+    if (!baseWeek) return 0;
+    return baseWeek + Math.floor(diffDays(anchorISO, iso) / 7);
+  }
+
+  /**
+   * 按日期窗口把课程展开成每日任务（周课表 → 今天/日程）。
+   * 与 coursesToTasks 的区别：后者每门课只生成"下一个该星期几"一条，导入后其余日期在
+   * 今天/日程里看不到，手工新增/编辑的课更是完全没有任务；这里逐日展开并尊重周次。
+   * 任务 id = 课程稳定 id + 日期，每天一条，完成状态按天独立。
+   * @param {Array} courses 课程数组
+   * @param {string} startISO 窗口第一天（通常是今天）
+   * @param {number} days 窗口天数（默认 14）
+   * @param {object} [opts] {termStartISO, termWeek, todayISO} 周次锚点
+   * @returns {Array} 任务数组（含 source:'course-import'）
+   */
+  function expandCourseTasks(courses, startISO, days, opts = {}) {
+    const total = Math.max(1, Math.min(31, Number(days) || 14));
+    const list = Array.isArray(courses) ? courses : [];
+    const result = [];
+    for (let offset = 0; offset < total; offset++) {
+      const date = addIsoDays(startISO, offset);
+      const weekday = isoWeekday(date);
+      const week = termWeekOf(date, opts);
+      for (const course of list) {
+        if (!(course && course.weekday >= 1 && course.weekday <= 7)) continue;
+        if (course.weekday !== weekday) continue;
+        const weeks = parseWeeksText(course.weeks);
+        // 有周次且知道当前是第几周 → 按周过滤；任一缺失时不猜，宁可多显示也不丢课。
+        if (weeks && week && !weeks.has(week)) continue;
+        // 网格导入的课没有钟点时间，节次就是它的时间线索，放进备注让任务卡自己能读懂。
+        const periodLabel = course.period > 0
+          ? `第${course.period}${course.endPeriod && course.endPeriod !== course.period ? '-' + course.endPeriod : ''}节`
+          : '';
+        const note = [periodLabel, course.teacher, course.location, course.weeks].filter(Boolean).join(' · ');
+        result.push({
+          id: `${stableCourseId(course)}@${date}`,
+          title: String(course.title || '').slice(0, 120),
+          note: note.slice(0, 300),
+          date,
+          time: course.startTime || '',
+          category: '学习',
+          priority: 'medium',
+          done: false,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          source: 'course-import',
+          recurring: true,
+          courseWeekday: course.weekday
+        });
+      }
+    }
+    return result;
   }
 
   /** 下一个 weekday（1=周一…7=周日）的 ISO 日期；当天若已过期则取下周。 */
@@ -534,6 +635,8 @@
   const api = {
     parseCourseHtml,
     coursesToTasks,
+    expandCourseTasks,
+    termWeekOf,
     rollRecurringTasks,
     coursesToIcs,
     parseWeekday,
@@ -541,7 +644,7 @@
     receiveHtml,
     stableCourseId, // 导入路径用它给课程分配确定性 id（app.js）
     // 暴露内部函数供单测断言
-    _internal: { inferColumnRoles, dedupeCourses, stableCourseId }
+    _internal: { inferColumnRoles, dedupeCourses, stableCourseId, parseGridWeeks }
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

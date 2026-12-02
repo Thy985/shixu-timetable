@@ -1,7 +1,7 @@
 /**
  * 真实教务系统 fixture 集成测试（tests/fixtures/jwxt-page.html）。
  * 端到端：真实 HTML → DOM shim → parseCourseHtml → 断言课程字段。
- * Ground truth 来自真机导入日志（parsed=13 的那次成功导入）。
+ * Ground truth 来自 fixture 本身（18 个 timetable_con：12 个独占格 + 3 个叠放格各 2 门）。
  * 跑法：node --test tests/course-fixture.test.js
  * 更新 fixture：node tests/fixtures/pull-fixture.cjs（真机抓取，一次性）
  */
@@ -16,7 +16,7 @@ const hasFixture = fs.existsSync(fixturePath);
 
 /**
  * 针对真实结构（kbgrid_table 网格 + kblist_table 明细）的最小 DOM shim。
- * 只实现 parseGridTimetable 用到的 API 面：querySelectorAll('table'/'span.time'/'td.td_wrap'/'p')、
+ * 只实现 parseGridTimetable 用到的 API 面：querySelectorAll('table'/'span.time'/'td.td_wrap'/'p'/'.timetable_con')、
  * querySelector('.timetable_con'/'.title'/'[title]')、getAttribute、textContent。
  */
 function shimDocument(html) {
@@ -24,6 +24,8 @@ function shimDocument(html) {
   const tableRe = /<table\b[^>]*>([\s\S]*?)<\/table>/g;
   let tm;
   while ((tm = tableRe.exec(html))) tables.push(tm[1]);
+
+  function stripTags(s) { return s.replace(/<[^>]+>/g, '').trim(); }
 
   function makeSpanTime(body) {
     const spans = [];
@@ -48,12 +50,32 @@ function shimDocument(html) {
     }
     return cells;
   }
-  function makeCell(body, attrs) {
-    const titleMatch = body.match(/<span class="title">([\s\S]*?)<\/span>/);
+  // 一个 td 里可能叠放多个 .timetable_con（调课/分班），按 <div> 配对扫描切分。
+  function splitCons(body) {
+    const blocks = [];
+    let i = 0;
+    while ((i = body.indexOf('class="timetable_con', i)) !== -1) {
+      const start = body.lastIndexOf('<div', i);
+      let depth = 0;
+      let j = start;
+      while (j < body.length) {
+        if (body.startsWith('<div', j)) { depth++; j += 4; continue; }
+        if (body.startsWith('</div', j)) { depth--; j += 5; if (depth === 0) break; continue; }
+        j++;
+      }
+      blocks.push(body.slice(start, j));
+      i = j;
+    }
+    return blocks;
+  }
+  function makeCon(block) {
+    // 标题节点两种写法：<span class="title"> 与 <u class="title showJxbtkjl">。
+    const titleMatch = block.match(/<span class="title">([\s\S]*?)<\/span>/)
+      || block.match(/<u class="title[^"]*"[^>]*>([\s\S]*?)<\/u>/);
     const paragraphs = [];
     const pRe = /<p>([\s\S]*?)<\/p>/g;
     let pm;
-    while ((pm = pRe.exec(body))) {
+    while ((pm = pRe.exec(block))) {
       // 内层 span[title="标签"]；文本在 font 里，含 glyphicon 私有区字符。
       const labelMatch = pm[1].match(/<span[^>]*title="([^"]*)"/);
       const text = pm[1]
@@ -68,16 +90,19 @@ function shimDocument(html) {
       });
     }
     return {
-      id: attrs.id,
-      getAttribute: name => name === 'rowspan' ? (attrs.rowspan || null) : null,
-      querySelector: sel => sel === '.timetable_con' ? {
-        querySelector: sel2 => sel2 === '.title' ? {textContent: titleMatch ? stripTags(titleMatch[1]) : ''} : null,
-        querySelectorAll: sel2 => sel2 === 'p' ? paragraphs : []
-      } : null,
-      querySelectorAll: () => []
+      querySelector: sel => sel === '.title' ? {textContent: titleMatch ? stripTags(titleMatch[1]) : ''} : null,
+      querySelectorAll: sel => sel === 'p' ? paragraphs : []
     };
   }
-  function stripTags(s) { return s.replace(/<[^>]+>/g, '').trim(); }
+  function makeCell(body, attrs) {
+    const cons = splitCons(body).map(makeCon);
+    return {
+      id: attrs.id,
+      getAttribute: name => name === 'rowspan' ? (attrs.rowspan || null) : null,
+      querySelector: sel => sel === '.timetable_con' ? (cons[0] || null) : null,
+      querySelectorAll: sel => sel === '.timetable_con' ? cons : []
+    };
+  }
 
   return {
     querySelectorAll: sel => {
@@ -97,32 +122,41 @@ const html = hasFixture ? fs.readFileSync(fixturePath, 'utf8') : '';
 const parsed = html ? api.parseCourseHtml(html, shimDocument(html)) : [];
 
 test('【绿】fixture 集成：真实 HTML 解析出全部课程', {skip: !hasFixture}, () => {
-  assert.ok(parsed.length >= 10, `应解析出 ≥10 门课程，实际 ${parsed.length}`);
+  // fixture 共 18 个 .timetable_con（3 个叠放格：5-3、1-9、2-9）。
+  assert.equal(parsed.length, 18, `应解析出 18 门课程，实际 ${parsed.length}`);
 });
 
-test('【绿】fixture 集成：ground truth 课程字段（真机日志核对）', {skip: !hasFixture}, () => {
+test('【绿】fixture 集成：ground truth 课程字段', {skip: !hasFixture}, () => {
   const byTitle = {};
   for (const c of parsed) (byTitle[c.title] = byTitle[c.title] || []).push(c);
-  // ground truth（fixture 实际解析值，与真机导入日志一致）：
-  // 标题 → weekday/period/teacher/location/weeks
+  // ground truth：标题 → weekday/period/endPeriod/teacher/location/weeks
   // td id="星期-时段行"（真机验证语义）：首段=星期（1~7），次段=时段行号，
-  // 节次优先取单元格文本 "(3-4节)"。例：体育 id="1-3" → 周一第 3 节。
+  // 节次优先取单元格文本 "(3-4节)"。
   const expectations = [
-    ['计算机网络★', 1, 1, '于承敏', '西10-C125', '1-16周'],
-    ['数据结构★', 4, 1, '韩玉艳', '西10-C125', '1-12周'],
-    ['毛泽东思想和中国特色社会主义理论体系概论★', 5, 1, '马凯', '西10-C124', '1-16周'],
-    ['公共体育（排球1）★', 1, 3, '彭鑫', '西校区南排球场', '1-18周'],
-    ['Web前端技术（上机）◇', 3, 3, '王存刚', '综合实验楼A405', '1-16周'],
-    ['大学英语（三）★', 2, 5, '闫咏梅', '西8-413', '1-16周'],
-    ['线性代数★', 3, 5, '任晓慧', '西10-C125', '1-16周'],
-    ['数据结构★', 5, 5, '韩玉艳', '西10-C125', '1-12周'],
-    ['计算机组成原理★', 3, 7, '张民', '西10-C121', '2-14周(双)']
+    ['计算机网络★', 1, 1, 2, '于承敏', '西10-C125', '1-16周'],
+    ['计算机网络★', 3, 1, 2, '于承敏', '西10-C121', '2-16周(双)'],
+    ['数据结构★', 4, 1, 2, '韩玉艳', '西10-C125', '1-12周'],
+    ['毛泽东思想和中国特色社会主义理论体系概论★', 5, 1, 2, '马凯', '西10-C124', '1-16周'],
+    ['公共体育（排球1）★', 1, 3, 4, '彭鑫', '西校区南排球场', '1-18周'],
+    ['Web前端技术（上机）◇', 3, 3, 4, '王存刚', '综合实验楼A405', '1-16周'],
+    ['Web前端技术（上机）◇', 5, 3, 4, '王存刚', '综合实验楼A405', '1-15周(单)'],
+    ['线性代数★', 5, 3, 4, '任晓慧', '西10-C121', '2-16周(双)'],
+    ['【调】马克思主义基本原理★', 1, 5, 6, '张赞民', '西10-C120', '1-2周,4-16周'],
+    ['大学英语（三）★', 2, 5, 6, '闫咏梅', '西8-413', '1-16周'],
+    ['线性代数★', 3, 5, 6, '任晓慧', '西10-C125', '1-16周'],
+    ['数据结构★', 5, 5, 6, '韩玉艳', '西10-C125', '1-12周'],
+    ['计算机组成原理★', 3, 7, 8, '张民', '西10-C121', '2-14周(双)'],
+    ['计算机组成原理★', 1, 9, 10, '张民', '西10-C121', '1-15周'],
+    ['【调】马克思主义基本原理★', 1, 9, 10, '张赞民', '西10-C120', '3周'],
+    ['中国共产党历史★', 2, 9, 10, '董怀良', '西3-C121', '1-8周'],
+    ['形势与政策（三）★', 2, 9, 10, '孟庆溥', '西11-C107', '14-17周'],
+    ['地缘政治学★', 4, 9, 10, '于娜,康建军', '东4-C302', '1-16周']
   ];
-  for (const [title, weekday, period, teacher, location, weeks] of expectations) {
+  for (const [title, weekday, period, endPeriod, teacher, location, weeks] of expectations) {
     const matches = byTitle[title] || [];
-    assert.ok(matches.length >= 1, `fixture 应包含 ${title}（实际解析 ${parsed.length} 门）`);
     const c = matches.find(c => c.weekday === weekday && c.period === period);
-    assert.ok(c, `${title} 应在周${weekday} 第${period}节（实际: ${matches.map(m => `w${m.weekday}@p${m.period}`).join(',')})`);
+    assert.ok(c, `${title} 应在周${weekday} 第${period}节（实际: ${matches.map(m => `w${m.weekday}@p${m.period}`).join(',')}）`);
+    assert.equal(c.endPeriod, endPeriod, `${title} 结束节次`);
     assert.equal(c.teacher, teacher, `${title} 教师`);
     assert.equal(c.location, location, `${title} 地点`);
     assert.equal(c.weeks, weeks, `${title} 周次`);
@@ -130,17 +164,31 @@ test('【绿】fixture 集成：ground truth 课程字段（真机日志核对�
 });
 
 test('【绿】fixture 集成：全部课程落位星期网格（无 weekday=0）', {skip: !hasFixture}, () => {
-  // id 语义修复（真机验证）：td id="星期-时段行"——所有课程（含"晚上"时段行的
-  // 党史/地缘/计原）都能从 id 首段取到星期，不再有 weekday=0 课程落入"未排节次"。
-  const gridCourses = parsed.filter(c => c.weekday >= 1 && c.weekday <= 7 && c.period > 0);
-  assert.ok(gridCourses.length >= 10, `网格课程应 ≥10 门，实际 ${gridCourses.length}`);
   const zeroWeekday = parsed.filter(c => c.weekday === 0);
   assert.equal(zeroWeekday.length, 0, `不应有 weekday=0 的课程: ${zeroWeekday.map(c => c.title).join(', ')}`);
+  const zeroPeriod = parsed.filter(c => !(c.period > 0));
+  assert.equal(zeroPeriod.length, 0, `不应有节次缺失的课程: ${zeroPeriod.map(c => c.title).join(', ')}`);
+});
+
+test('【绿】fixture 集成：叠放格里的课不被丢弃', {skip: !hasFixture}, () => {
+  // 回归：旧实现每格只取第一个 .timetable_con，形势与政策（三）/党史/计原/【调】马原 全被吞。
+  const titles = new Set(parsed.map(c => `${c.title}|w${c.weekday}|p${c.period}`));
+  assert.ok(titles.has('形势与政策（三）★|w2|p9'), '形势与政策（三）★ 应在周二 9-10 节');
+  assert.ok(titles.has('中国共产党历史★|w2|p9'), '中国共产党历史★ 应在周二 9-10 节');
+  assert.ok(titles.has('【调】马克思主义基本原理★|w1|p5'), '【调】马原★ 应在周一 5-6 节');
+  assert.ok(titles.has('【调】马克思主义基本原理★|w1|p9'), '【调】马原★ 应在周一 9-10 节');
+});
+
+test('【绿】fixture 集成：多段周次完整保留', {skip: !hasFixture}, () => {
+  // 回归：旧实现只取第一段，"1-2周,4-16周" 被截成 "1-2周"，第 3 周起马原消失。
+  const marx = parsed.find(c => c.title === '【调】马克思主义基本原理★' && c.weekday === 1 && c.period === 5);
+  assert.ok(marx, '应解析出周一 5-6 节的马原');
+  assert.equal(marx.weeks, '1-2周,4-16周');
 });
 
 test('【绿】fixture 集成：单双周标注保留', {skip: !hasFixture}, () => {
   const oddEven = parsed.filter(c => /\(单\)|\(双\)/.test(c.weeks));
-  assert.ok(oddEven.length >= 1, `应解析出单双周课程（${parsed.filter(c => /\(双\)/.test(c.weeks)).map(c => c.title + ':' + c.weeks).join(', ')}）`);
+  assert.equal(oddEven.length, 4, `单双周课程应有 4 条，实际: ${oddEven.map(c => c.title + ':' + c.weeks).join(', ')}`);
   const dual = parsed.find(c => c.weeks === '2-14周(双)');
   assert.ok(dual, '计算机组成原理★ 应为 2-14周(双)');
 });

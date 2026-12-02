@@ -11,7 +11,7 @@ const path = require('node:path');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'course-import.js'), 'utf8');
 const api = require('../course-import.js');
-const { parseWeekday, parseTimeRange, coursesToTasks } = api;
+const { parseWeekday, parseTimeRange, coursesToTasks, expandCourseTasks, termWeekOf } = api;
 
 // 轻量 DOM 替身：只实现解析器用到的接口（querySelectorAll / textContent / dataset）。
 function fakeCell(text) {
@@ -167,4 +167,87 @@ test('【绿】网格课表解析（正方/青果风格 td.td_wrap 网格）', (
   assert.equal(courses[0].teacher, '于承敏');
   assert.equal(courses[0].location, '西10-C125');
   assert.equal(courses[0].weeks, '1-16周');
+});
+
+test('【绿】网格单元格：叠放多门课全部解析', () => {
+  function con(title, periodText, teacher, location) {
+    return {
+      querySelector: sel => sel === '.title' ? {textContent: title} : null,
+      querySelectorAll: sel => sel === 'p' ? [
+        {querySelector: () => ({getAttribute: () => '节/周'}), textContent: ` ${periodText}`},
+        {querySelector: () => ({getAttribute: () => '上课地点'}), textContent: ` ${location}`},
+        {querySelector: () => ({getAttribute: () => '教师 '}), textContent: ` ${teacher}`}
+      ] : []
+    };
+  }
+  const cons = [
+    con('中国共产党历史★', '(9-10节)1-8周', '董怀良', '西3-C121'),
+    con('形势与政策（三）★', '(9-10节)14-17周', '孟庆溥', '西11-C107')
+  ];
+  // 真实页面一个 td 里叠放两个 .timetable_con；旧实现只取第一个。
+  const cell = {
+    id: '2-9',
+    getAttribute: () => '2',
+    querySelector: sel => sel === '.timetable_con' ? cons[0] : null,
+    querySelectorAll: sel => sel === '.timetable_con' ? cons : []
+  };
+  const headers = ['时间段', '节次', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'].map(t => ({textContent: t}));
+  const tableFixture = {
+    querySelectorAll: sel => sel === 'span.time' ? headers : sel === 'td.td_wrap' ? [cell] : []
+  };
+  const courses = api.parseCourseHtml('<html>', {querySelectorAll: sel => sel === 'table' ? [tableFixture] : []});
+  assert.equal(courses.length, 2, '叠放格里两门课都要保留');
+  assert.deepEqual(courses.map(c => c.title).sort(), ['中国共产党历史★', '形势与政策（三）★'].sort());
+  assert.ok(courses.every(c => c.weekday === 2 && c.period === 9 && c.endPeriod === 10));
+});
+
+test('【绿】parseGridWeeks：多段周次完整保留', () => {
+  const {parseGridWeeks} = api._internal;
+  // 回归：旧实现只取第一段，"1-2周,4-16周" 被截成 "1-2周"，第 3 周起整门课消失。
+  assert.equal(parseGridWeeks('(5-6节)1-2周,4-16周'), '1-2周,4-16周');
+  assert.equal(parseGridWeeks('(9-10节)3周'), '3周');
+  assert.equal(parseGridWeeks('(3-4节)2-16周(双)'), '2-16周(双)');
+  assert.equal(parseGridWeeks('(1-2节) 1 - 16 周'), '1-16周', '空白折叠');
+  assert.equal(parseGridWeeks('(1-2节)'), '', '无周次返回空串');
+  assert.equal(parseGridWeeks(''), '');
+});
+
+test('【绿】expandCourseTasks：逐日展开并按周次过滤', () => {
+  const courses = [
+    {title: '计算机网络', weekday: 1, period: 1, endPeriod: 2, weeks: '1-16周', teacher: '于承敏', location: '西10-C125'},
+    {title: '单周课', weekday: 1, period: 3, endPeriod: 4, weeks: '1-15周(单)', teacher: '', location: ''}
+  ];
+  // 2026-11-02 是周一，学期第 1 周（termStartISO=2026-11-02）。
+  const tasks = expandCourseTasks(courses, '2026-11-02', 14, {termStartISO: '2026-11-02'});
+  const dates = tasks.map(t => t.date).sort();
+  // 两周窗口：第 1 周周一 11-02、第 2 周周一 11-09；单周课第 2 周不出现。
+  assert.deepEqual(dates, ['2026-11-02', '2026-11-02', '2026-11-09'], '第 1 周两门，第 2 周只有非单周课');
+  assert.equal(tasks.filter(t => t.date === '2026-11-09').length, 1);
+  assert.equal(tasks.find(t => t.date === '2026-11-09').title, '计算机网络');
+});
+
+test('【绿】expandCourseTasks：任务 id 按课程+日期稳定', () => {
+  const course = {title: '数据结构', weekday: 3, period: 1, endPeriod: 2, weeks: '1-16周', teacher: '韩玉艳', location: '西10-C125'};
+  const a = expandCourseTasks([course], '2026-11-02', 7, {termStartISO: '2026-11-02'});
+  const b = expandCourseTasks([course], '2026-11-02', 7, {termStartISO: '2026-11-02'});
+  assert.equal(a.length, 1);
+  assert.equal(a[0].date, '2026-11-04', '周三');
+  assert.equal(a[0].id, b[0].id, '同一课程同一日期 → 同一 id（重复同步不堆叠）');
+  assert.ok(a[0].id.endsWith('@2026-11-04'), 'id 含日期');
+  assert.equal(a[0].source, 'course-import');
+});
+
+test('【绿】expandCourseTasks：未知周次不过滤，宁多不丢', () => {
+  const courses = [{title: '单周课', weekday: 1, period: 3, endPeriod: 4, weeks: '1-15周(单)'}];
+  // 没有学期锚点也没有当前周 → 无法判断周次，所有周一都展开。
+  const tasks = expandCourseTasks(courses, '2026-11-02', 21, {});
+  assert.equal(tasks.length, 3, '三个周一的单周课都保留');
+});
+
+test('【绿】termWeekOf：有锚点按日期精确，无锚点按当前周近似', () => {
+  assert.equal(termWeekOf('2026-11-02', {termStartISO: '2026-11-02'}), 1);
+  assert.equal(termWeekOf('2026-11-09', {termStartISO: '2026-11-02'}), 2);
+  assert.equal(termWeekOf('2026-11-02', {termWeek: 8, todayISO: '2026-11-02'}), 8);
+  assert.equal(termWeekOf('2026-11-09', {termWeek: 8, todayISO: '2026-11-02'}), 9);
+  assert.equal(termWeekOf('2026-11-09', {}), 0, '无任何锚点 → 0（调用方据此跳过过滤）');
 });

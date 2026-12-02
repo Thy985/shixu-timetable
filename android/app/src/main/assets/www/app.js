@@ -11,9 +11,21 @@
   const TERM_WEEKS_KEY = 'shixu.term-weeks.v1'; // 学期总周数
   // 学期当前周：导入时由用户确认（优先取教务系统页面文本中的"第 N 周"），
   // 课表页默认显示该周，"本周"按钮回到该周。持久化在 COURSE_WEEK_KEY。
-  let termWeek = Math.min(25, Math.max(1, Number(readJSON(COURSE_WEEK_KEY, null)) || 1));
+  const storedTermWeek = Number(readJSON(COURSE_WEEK_KEY, null));
+  // 只有用户确认过周次（或已知学期起始日）才按周过滤课程任务：默认值 1 不代表真实周次，
+  // 拿它过滤会让单双周课在错误的周里整门消失。
+  let termWeekKnown = storedTermWeek >= 1;
+  let termWeek = termWeekKnown ? Math.min(25, storedTermWeek) : 1;
   let termStartISO = readJSON(TERM_START_KEY, null) || '';
   let termTotalWeeks = Math.min(25, Math.max(1, Number(readJSON(TERM_WEEKS_KEY, null)) || 20));
+  // 课表任务展开窗口：从今天起 N 天内的课进入"今天/日程"。
+  // 只展开一个窗口而不是整学期，是为了不让清单被一学期的课淹没；窗口外随日期推进自然补上。
+  const COURSE_TASK_WINDOW_DAYS = 14;
+  // 用户手动删掉的课程任务 id：课表同步会重建任务，没有这份墓碑记录的话，
+  // 删掉的课下次启动/导入就复活了。重新导入课表时清空（用户明确要求以新课表为准）。
+  const COURSE_TASK_SKIP_KEY = 'shixu.course-task-skip.v1';
+  const storedSkip = readJSON(COURSE_TASK_SKIP_KEY, []);
+  let courseTaskSkip = new Set(Array.isArray(storedSkip) ? storedSkip.map(String) : []);
   let courseWeek = termWeek; // 当前查看周；切换后按 isInWeek 过滤
   let currentDetailCourseId = null; // 详情视图打开的课程 id
   let expandedConflictGroupId = null; // 网格下方展开的重叠课程组 id
@@ -80,15 +92,24 @@
     return seeded;
   }
 
-  let tasks = window.ShixuCourseImport.rollRecurringTasks(loadTasks(), todayISO).next;
+  let tasks = loadTasks();
   // 旧数据没有记录时按“无记录”处理，不清空任何既有数据。
   let records = window.ShixuRecords.normalizeRecords(readJSON(RECORDS_KEY, []));
-  // 课程表独立存储：课表页展示周期课程，提醒任务按周期滚动生成。
+  // 课程表独立存储：课表页展示周期课程，今天/日程里的课程任务由 syncCourseTasks 生成。
   // 读入即按内容去重并写回——旧版本每次导入生成随机 id，设备上可能堆积同一课表的多份副本。
   const storedCourses = readJSON(COURSES_KEY, []);
   let courses = window.ShixuCourses.normalizeCourses(storedCourses);
   if (Array.isArray(storedCourses) && courses.length !== storedCourses.length) {
     try { localStorage.setItem(COURSES_KEY, JSON.stringify(courses)); } catch (_) {}
+  }
+  // 启动时按课表重建窗口内课程任务：旧实现只在导入那一刻生成一条"下一个该星期几"，
+  // 今天/日程页因此看不到本周其余课程，手工新增/编辑的课更是完全没有任务。
+  {
+    const before = JSON.stringify(tasks);
+    tasks = syncCourseTasks(tasks);
+    if (JSON.stringify(tasks) !== before) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks)); } catch (_) {}
+    }
   }
   let view = 'today';
   let listStatus = 'pending';
@@ -502,7 +523,13 @@
     const task = tasks.find(t => t.id === id);
     if (!task) return;
     tasks = tasks.filter(t => t.id !== id);
+    // 课程任务被删后记墓碑，否则下次课表同步会按课程把它重建出来。
+    if (task.source === 'course-import') rememberSkippedCourseTask(id);
     saveTasks(); render(); showToast('任务已删除');
+  }
+  function rememberSkippedCourseTask(id) {
+    courseTaskSkip.add(String(id));
+    try { localStorage.setItem(COURSE_TASK_SKIP_KEY, JSON.stringify([...courseTaskSkip])); } catch (_) {}
   }
 
   $$('.nav-item, .mobile-nav-item').forEach(button => button.addEventListener('click', () => setView(button.dataset.view)));
@@ -662,8 +689,9 @@
       // 删除按钮当前绑定的是打开时的课程——直接用打开的详情数据
       const course = courses.find(c => c.title && c.id === currentDetailCourseId);
       if (!course) { closeCourseDetail(); return; }
-      if (!window.confirm(`删除课程「${course.title}」？对应的提醒任务可稍后在清单里删除。`)) return;
+      if (!window.confirm(`删除课程「${course.title}」？对应的课程任务会一并从今天/日程移除。`)) return;
       saveCourses(window.ShixuCourses.deleteCourse(courses, course.id));
+      saveTasks(syncCourseTasks(tasks));
       closeCourseDetail();
       render();
       showToast('课程已从课表删除');
@@ -697,8 +725,9 @@
         const id = card.dataset.courseId;
         const course = courses.find(c => c.id === id);
         if (!course) return;
-        if (!window.confirm(`删除课程「${course.title}」？对应的提醒任务可稍后在清单里删除。`)) return;
+        if (!window.confirm(`删除课程「${course.title}」？对应的课程任务会一并从今天/日程移除。`)) return;
         saveCourses(window.ShixuCourses.deleteCourse(courses, id));
+        saveTasks(syncCourseTasks(tasks));
         closeCourseDetail();
         render();
         showToast('课程已从课表删除');
@@ -834,6 +863,8 @@
       next = [...courses, created];
     }
     if (!saveCourses(window.ShixuCourses.normalizeCourses(next))) return;
+    // 课程变更立即反映到今天/日程：新增的课补进窗口，改期/改周的课替换旧任务。
+    saveTasks(syncCourseTasks(tasks));
     closeCourseModal();
     render();
     showToast(existing ? '课程已更新' : '课程已加入课表');
@@ -989,6 +1020,7 @@
       return {added:0, updated:0, skipped:0};
     }
     termWeek = confirmedWeek;
+    termWeekKnown = true;
     try { localStorage.setItem(COURSE_WEEK_KEY, JSON.stringify(termWeek)); } catch (_) {}
     courseWeek = termWeek;
     // 学期锚点：页面文本提取总周数（"共 N 周"），起始日期由用户确认（学期第 1 周周一）。
@@ -1016,16 +1048,49 @@
       courseEntries.some(n => n.title === c.title && n.weekday === c.weekday)
     ));
     saveCourses(prunedCourses);
-    // 重新导入前清理旧课程提醒任务：旧任务按稳定课程 id 标记（source:'course-import'），
-    // 课程字段修正后 id 会变，旧任务（如体育误排在周三）会残留并污染"今天/日程"页——
-    // 先移除全部课程任务，再按新课程全量重建（任务 id 稳定，重复导入自动跳过）。
-    const keptTasks = tasks.filter(task => task.source !== 'course-import');
-    const reminderTasks = window.ShixuCourseImport.coursesToTasks(prunedCourses, todayISO);
-    const taskMerge = mergeImportedTasks(keptTasks, reminderTasks);
-    saveTasks(taskMerge.tasks);
+    // 课程字段修正后稳定 id 会变，旧课程任务（如体育误排在周三）会残留并污染"今天/日程"页——
+    // syncCourseTasks 按新课程重建今天起一个窗口内的任务，窗口外旧记录与完成状态按 id 保留。
+    // 重新导入 = 用户以新课表为准：清掉"手动删过的课程任务"墓碑，让新课表完整生效。
+    courseTaskSkip = new Set();
+    try { localStorage.removeItem(COURSE_TASK_SKIP_KEY); } catch (_) {}
+    const previousCourseIds = new Set(tasks.filter(task => task.source === 'course-import').map(task => String(task.id)));
+    const syncedTasks = syncCourseTasks(tasks);
+    const addedTasks = syncedTasks.filter(task => task.source === 'course-import' && !previousCourseIds.has(String(task.id))).length;
+    saveTasks(syncedTasks);
     render();
-    showToast(`课表导入完成：课程新增 ${courseMerge.added} / 提醒任务新增 ${taskMerge.added}`);
-    return {courses: courseMerge, tasks: taskMerge};
+    showToast(`课表导入完成：课程新增 ${courseMerge.added} / 课程任务新增 ${addedTasks}`);
+    return {courses: courseMerge, tasks: {added: addedTasks}};
+  }
+
+  /**
+   * 课表 → 今天/日程任务同步。
+   * 课程任务按"稳定课程 id + 日期"逐日展开（见 course-import.js expandCourseTasks），
+   * 每次重建今天起一个窗口内的课程任务；窗口内已勾掉的课按 id 保留完成状态，
+   * 课程删除/改期后旧任务随之消失。窗口之前的历史课程任务一并清理——
+   * 它们只会被算进"过期"计数，课程历史由课表页本身承担。
+   */
+  function syncCourseTasks(list = tasks) {
+    const generated = window.ShixuCourseImport.expandCourseTasks(
+      courses, todayISO, COURSE_TASK_WINDOW_DAYS,
+      {termStartISO, termWeek: termWeekKnown ? termWeek : 0, todayISO}
+    ).filter(task => !courseTaskSkip.has(String(task.id)));
+    const previous = new Map();
+    for (const task of list) {
+      if (task && task.source === 'course-import') previous.set(String(task.id), task);
+    }
+    const nextCourseTasks = generated.map(task => {
+      const old = previous.get(String(task.id));
+      if (!old) return task;
+      const done = old.done === true;
+      return {
+        ...task,
+        done,
+        completedAt: done ? (Number.isFinite(old.completedAt) ? old.completedAt : null) : null,
+        createdAt: Number.isFinite(old.createdAt) ? old.createdAt : task.createdAt
+      };
+    });
+    const kept = list.filter(task => !task || task.source !== 'course-import');
+    return [...kept, ...nextCourseTasks];
   }
 
   // 导入校验：字段完整性 + 冲突检测（晴课表模式的核心环节）。
