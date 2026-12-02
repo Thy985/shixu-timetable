@@ -10,7 +10,7 @@
 ```yaml
 schema_version: 1
 task_id: 1639d353
-status: verified
+status: committed
 started_at: 2026-12-02T22:37:01.305448
 last_checkpoint_at: 2026-12-02T23:02:00
 ```
@@ -94,6 +94,7 @@ gates:
 2026-12-02T22:52 | 组件资源 + Manifest + 原生三层落地，assembleDebug 通过 | 真机安装验收
 2026-12-02T22:58 | 组件成功添加到桌面，渲染正确 | 验证交互
 2026-12-02T23:00 | 点击跳转 + 完成态同步验证通过 | 回填 STATE / 提交
+2026-12-02T23:04 | 已提交 7e310f6（task: app-widget） | 交付用户
 ```
 
 ## 5. Rollback

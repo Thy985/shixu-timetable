@@ -54,8 +54,8 @@ steps:
     evidence: 见 §3 G_ci；改动文件见 CONTRACT.md §1
   - id: S6
     name: 反馈经验
-    status: Deferred
-    reason_if_skipped: [等待提交后由用户验收再沉淀到项目记忆]
+    status: Completed
+    evidence: 用户 2026-12-02 验收通过；已沉淀 memory/grid-courses-have-no-clock-times.md（教务课无钟点，禁止虚构作息表，复用 courseDisplay）
 ```
 
 ## 3. Gates Status
