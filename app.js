@@ -17,6 +17,7 @@
   let courseWeek = termWeek; // 当前查看周；切换后按 isInWeek 过滤
   let currentDetailCourseId = null; // 详情视图打开的课程 id
   let expandedConflictGroupId = null; // 网格下方展开的重叠课程组 id
+  let courseModalEditingId = null; // 课程编辑弹层正在编辑的课程 id（null=新增）
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const pad = n => String(n).padStart(2, '0');
@@ -399,6 +400,8 @@
       isInWeek: (course, week) => window.ShixuCourses.isInWeek(course, week),
       escapeHtml: safe,
       todayISO,
+      // 搜索时网格保持可编辑会让"没匹配到的课"看起来像被删了——命中搜索时不铺空白格。
+      gridEditing: !courseSearch,
       periodTimes: period => {
         const t = periodTimeMap[period];
         if (!t) return '';
@@ -627,6 +630,13 @@
   $('#course-detail').addEventListener('click', event => {
     const action = event.target.closest('[data-course-detail-action]')?.dataset.courseDetailAction;
     if (action === 'close') { closeCourseDetail(); return; }
+    if (action === 'edit') {
+      const course = courses.find(c => c.id === currentDetailCourseId);
+      if (!course) { closeCourseDetail(); return; }
+      closeCourseDetail();
+      openCourseModal(course);
+      return;
+    }
     if (action === 'delete') {
       const id = $('#course-detail').querySelector('.course-detail-delete')?.dataset.courseId;
       // 删除按钮当前绑定的是打开时的课程——直接用打开的详情数据
@@ -641,7 +651,24 @@
   });
   $('#course-detail-backdrop').addEventListener('click', closeCourseDetail);
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('#course-detail').hidden) closeCourseDetail(); });
+  // 空白格命中区：点按即在该格新增课程（预填星期与节次）。
+  function openCourseModalFromSlot(slot) {
+    if (!slot) return;
+    openCourseModal(null, {
+      weekday: Number(slot.dataset.slotWeekday),
+      period: Number(slot.dataset.slotPeriod)
+    });
+  }
+  $('#course-grid').addEventListener('keydown', event => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const slot = event.target.closest('[data-slot-weekday]');
+    if (!slot) return;
+    event.preventDefault();
+    openCourseModalFromSlot(slot);
+  });
   $('#course-grid').addEventListener('click', event => {
+    const slot = event.target.closest('[data-slot-weekday]');
+    if (slot) { openCourseModalFromSlot(slot); return; }
     const target = event.target.closest('[data-course-action]');
     if (target) {
       const card = event.target.closest('[data-course-id]');
@@ -686,7 +713,7 @@
       ['课程', course.title],
       ['教师', course.teacher || '待定'],
       ['地点', course.location || '待定'],
-      ['星期', course.weekday >= 1 && course.weekday <= 7 ? weekdays[course.weekday] : '未标注'],
+      ['星期', course.weekday >= 1 && course.weekday <= 7 ? weekdays[course.weekday % 7] : '未标注'],
       ['时间', course.startTime ? `${course.startTime}${course.endTime ? '-' + course.endTime : ''}` : '未标注'],
       ['节次', course.period > 0 ? `${course.period}-${course.endPeriod || course.period} 节` : '未标注'],
       ['周次', course.weeks || '全周']
@@ -698,10 +725,108 @@
       </div>
       <dl class="course-detail-rows">${rows.map(([k, v]) =>
         `<div><dt>${safe(k)}</dt><dd>${safe(v)}</dd></div>`).join('')}</dl>
-      <button type="button" class="course-detail-delete" data-course-detail-action="delete">删除课程</button>`;
+      <div class="course-detail-actions">
+        <button type="button" class="course-detail-edit" data-course-detail-action="edit">编辑课程</button>
+        <button type="button" class="course-detail-delete" data-course-detail-action="delete">删除课程</button>
+      </div>`;
     detail.hidden = false;
     $('#course-detail-backdrop').hidden = false;
   }
+
+  // —— 课程编辑弹层（空白格点按新增 / 详情页编辑共用）——
+  const courseModal = $('#course-modal-backdrop');
+  const courseForm = $('#course-form');
+  const PERIOD_CHOICES = 20; // 与 courses.js normalizeFields 的节次上限一致
+
+  function fillPeriodOptions() {
+    const options = Array.from({length: PERIOD_CHOICES}, (_, i) => i + 1)
+      .map(p => `<option value="${p}">第 ${p} 节</option>`).join('');
+    $('#course-period').innerHTML = options;
+    $('#course-end-period').innerHTML = options;
+  }
+
+  /**
+   * 打开课程编辑弹层。
+   * @param {object|null} course 要编辑的课程；null = 新增
+   * @param {{weekday?:number, period?:number}} seed 新增时的预填位置（来自点按的空白格）
+   */
+  function openCourseModal(course = null, seed = {}) {
+    courseModalEditingId = course?.id || null;
+    courseForm.reset();
+    const weekday = course ? course.weekday : (seed.weekday || 1);
+    const period = course ? (course.period || 1) : (seed.period || 1);
+    const endPeriod = course ? (course.endPeriod || course.period || period) : period;
+    $('#course-modal-title').textContent = course ? '编辑课程' : '新增课程';
+    $('#course-modal-kicker').textContent = course
+      ? '修改后保存，网格与提醒同步更新'
+      : `${weekday >= 1 && weekday <= 7 ? weekdays[weekday % 7] : ''}第 ${period} 节`;
+    $('#course-save-label').textContent = course ? '保存修改' : '新增课程';
+    $('#course-title').value = course?.title || '';
+    $('#course-teacher').value = course?.teacher || '';
+    $('#course-location').value = course?.location || '';
+    $('#course-weekday').value = String(weekday);
+    $('#course-weeks').value = course?.weeks || '';
+    $('#course-period').value = String(period);
+    $('#course-end-period').value = String(Math.max(period, endPeriod));
+    $('#course-start-time').value = course?.startTime || '';
+    $('#course-end-time').value = course?.endTime || '';
+    courseModal.hidden = false;
+    document.body.style.overflow = 'hidden';
+    setTimeout(() => $('#course-title').focus({preventScroll: true}), 40);
+  }
+  function closeCourseModal() {
+    courseModal.hidden = true;
+    document.body.style.overflow = '';
+    courseModalEditingId = null;
+  }
+
+  /** 课程编辑保存：新增用 createCourse 规范字段，编辑保留原 id 与 importedAt，updatedAt 刷新。 */
+  function saveCourseForm(event) {
+    event.preventDefault();
+    const data = new FormData(courseForm);
+    const title = String(data.get('title') || '').trim();
+    if (!title) { $('#course-title').focus(); return; }
+    const weekday = Number(data.get('weekday'));
+    const period = Number(data.get('period'));
+    const endPeriod = Math.max(period, Number(data.get('endPeriod')) || period);
+    const existing = courseModalEditingId ? courses.find(c => c.id === courseModalEditingId) : null;
+    const fields = {
+      title,
+      teacher: String(data.get('teacher') || '').trim(),
+      location: String(data.get('location') || '').trim(),
+      weekday,
+      period,
+      endPeriod,
+      weeks: String(data.get('weeks') || '').trim(),
+      startTime: String(data.get('startTime') || ''),
+      endTime: String(data.get('endTime') || '')
+    };
+    let next;
+    if (existing) {
+      const updated = window.ShixuCourses.createCourse({...existing, ...fields});
+      if (!updated) { showToast('课程名称不能为空'); return; }
+      updated.id = existing.id;            // 保留身份：删除/编辑按 id 关联
+      updated.importedAt = existing.importedAt;
+      next = courses.map(c => c.id === existing.id ? updated : c);
+    } else {
+      const created = window.ShixuCourses.createCourse(fields);
+      if (!created) { showToast('课程名称不能为空'); return; }
+      next = [...courses, created];
+    }
+    if (!saveCourses(window.ShixuCourses.normalizeCourses(next))) return;
+    closeCourseModal();
+    render();
+    showToast(existing ? '课程已更新' : '课程已加入课表');
+  }
+
+  fillPeriodOptions();
+  $('#course-modal-close').addEventListener('click', closeCourseModal);
+  $('#course-cancel').addEventListener('click', closeCourseModal);
+  courseModal.addEventListener('click', event => { if (event.target === courseModal) closeCourseModal(); });
+  courseForm.addEventListener('submit', saveCourseForm);
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !courseModal.hidden) closeCourseModal();
+  });
   function closeCourseDetail() {
     const detail = $('#course-detail');
     if (detail) detail.hidden = true;

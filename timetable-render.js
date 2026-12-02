@@ -10,6 +10,9 @@
   const COURSE_COLORS = ['#39785b', '#4a8f6d', '#2f6b8a', '#8f9a3e', '#b07a3c', '#5c8a7a', '#7a6a4a', '#4a7a8a'];
   const PERIOD_HEIGHT = 42; // 桌面每节次行高（与 styles.css .course-schedule 的默认 --period-height 一致）
   const PERIOD_GAP = 4;     // 桌面行间距（与 styles.css 的 row-gap 一致）
+  // 可编辑网格至少铺到第 12 节：否则"本周只有第 1-2 节有课"时，
+  // 第 3 节以后的空白格不存在，用户没法点按空白格补课。
+  const MIN_GRID_PERIODS = 12;
 
   /**
    * 卡片能容纳的标题行数（span 节数 → 桌面/手机各几行 + 是否还放得下教师行）。
@@ -108,7 +111,8 @@
    * ④ 无节次信息课程降级"未排节次"列表
    * @param {Array} allCourses 全部课程
    * @param {number} week 当前查看周（1~25）
-   * @param {object} deps {searchCourses, isInWeek, todayISO} 课程数据层依赖（注入便于单测）
+   * @param {object} deps {searchCourses, isInWeek, todayISO, gridEditing} 课程数据层依赖（注入便于单测）；
+   *   gridEditing=true 时网格总是渲染，并在空白格生成 data-slot-weekday/data-slot-period 命中区（点按新增课程）
    * @returns {{html: string, weeklyCount: number, displayCount: number, hasGrid: boolean}}
    */
   function renderTimetableGrid(allCourses, week, deps) {
@@ -117,16 +121,18 @@
       ? deps.isInWeek
       : () => true;
     const esc = deps && typeof deps.escapeHtml === 'function' ? deps.escapeHtml : escapeHtml;
+    const editable = Boolean(deps && deps.gridEditing);
 
     const weeklyCourses = search(allCourses).filter(c => isInWeek(c, week));
     const withPeriod = weeklyCourses.filter(c => c.weekday >= 1 && c.weekday <= 7 && c.period > 0);
     const noPeriod = weeklyCourses.filter(c => !(c.weekday >= 1 && c.weekday <= 7 && c.period > 0));
-    const maxPeriod = withPeriod.reduce((max, c) => Math.max(max, c.endPeriod || c.period), 0);
+    // 可编辑模式至少铺 MIN_GRID_PERIODS 行，否则"只有前两节有课"时后面的空白格不存在，没法点按补课。
+    const maxPeriod = withPeriod.reduce((max, c) => Math.max(max, c.endPeriod || c.period), editable ? MIN_GRID_PERIODS : 0);
 
     const {displayCourses, overlapGroups} = groupOverlapCourses(withPeriod);
 
     let grid = '';
-    if (displayCourses.length) {
+    if (displayCourses.length || editable) {
       const chips = [];
       for (const course of displayCourses) {
         const span = Math.max(1, (course.endPeriod || course.period) - course.period + 1);
@@ -154,10 +160,28 @@
       const days = WEEKDAY_LABELS.map((label, index) =>
         `<div class="course-day-head${todayWeekday === index + 1 ? ' is-today' : ''}" style="grid-row:1; grid-column:${index + 2}">${esc(label)}</div>`
       ).join('');
+      // 空白格命中区（仅可编辑模式）：透明格铺满无课位置，点按即"在此新增课程"。
+      // 命中区先于卡片渲染，卡片后绘制自然叠在上层；重叠课程的格不算空白。
+      let slots = '';
+      if (editable) {
+        const occupied = new Set();
+        for (const c of withPeriod) {
+          for (let p = c.period; p <= (c.endPeriod || c.period); p++) occupied.add(`${c.weekday}:${p}`);
+        }
+        const cells = [];
+        for (let weekday = 1; weekday <= 7; weekday++) {
+          for (let period = 1; period <= maxPeriod; period++) {
+            if (occupied.has(`${weekday}:${period}`)) continue;
+            cells.push(`<div class="course-slot" data-slot-weekday="${weekday}" data-slot-period="${period}" style="grid-row:${period + 1}; grid-column:${weekday + 1}" role="button" tabindex="0" aria-label="${esc(WEEKDAY_LABELS[weekday - 1])}第 ${period} 节，点按新增课程"></div>`);
+          }
+        }
+        slots = cells.join('');
+      }
       // 行高只由 styles.css 的 --period-height 决定（桌面 46px / 手机媒体查询 46px），
       // 不要写内联变量——内联优先级更高，会让媒体查询永远失效。
       grid = `<section class="course-schedule" aria-label="周课表网格" style="grid-template-rows:auto repeat(${maxPeriod}, var(--period-height))">
         ${days}
+        ${slots}
         ${labels.join('')}
         ${chips.join('')}
       </section>`;
@@ -186,7 +210,7 @@
     };
   }
 
-  const api = {renderTimetableGrid, groupOverlapCourses, courseColor, chipLineBudget, PERIOD_HEIGHT};
+  const api = {renderTimetableGrid, groupOverlapCourses, courseColor, chipLineBudget, PERIOD_HEIGHT, MIN_GRID_PERIODS};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ShixuTimetable = api;
 })(typeof window !== 'undefined' ? window : globalThis);

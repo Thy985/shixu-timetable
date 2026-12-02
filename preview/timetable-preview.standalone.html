@@ -294,6 +294,12 @@ body.courses-mode .content-layout { display: none; }
 .course-list-fallback .course-chip-teacher, .course-list-fallback .course-chip-meta { flex-shrink: 0; }
 .course-chip.is-conflict { border-left-width: 3px; border-left-style: double; }
 .course-chip.is-conflict .course-chip-title::after { content: " ⚠"; color: #c07a3c; font-size: 10px; }
+/* 空白格命中区（直接编辑网格）：铺满无课位置，点按新增课程。
+   虚线只在悬停/聚焦时出现，平时保持空白——手机上没有悬停，也不会显得杂乱。 */
+.course-slot { border-radius: 10px; border: 1px dashed transparent; cursor: pointer; }
+.course-slot:hover, .course-slot:focus-visible { border-color: #c9d7c6; background: #f4f8f1; }
+.course-slot:active { background: #e8f0e4; }
+.course-edit-hint { margin: -4px 0 8px; color: #a8b1a4; font-size: 10px; }
 
 /* 重叠组展开列表（网格下方） */
 .conflict-list { margin-top: 12px; padding: 12px 14px; border: 1px solid #f0e3c8; border-radius: 12px; background: #fdf8ee; }
@@ -315,6 +321,10 @@ body.courses-mode .content-layout { display: none; }
   .course-chip-teacher { font-size: 8.5px; }
   .course-chip-meta { display: none; }
   .course-chip-delete { display: none; }
+  .course-slot { border-radius: 7px; }
+  /* 手机没有悬停：空白格平时完全透明，按下时给一个轻反馈 */
+  .course-slot:hover { border-color: transparent; background: transparent; }
+  .course-slot:active { background: #e8f0e4; }
 }
 
 /* —— 课程详情视图 —— */
@@ -326,7 +336,10 @@ body.courses-mode .content-layout { display: none; }
 .course-detail-rows div { display: flex; justify-content: space-between; gap: 12px; }
 .course-detail-rows dt { color: #98a49a; font-size: 11px; white-space: nowrap; }
 .course-detail-rows dd { margin: 0; color: #334138; font-size: 12px; font-weight: 600; text-align: right; word-break: break-word; }
-.course-detail-delete { width: 100%; padding: 9px; border: 0; border-radius: 10px; background: #fdecea; color: #c1544b; font-family: inherit; font-size: 12px; cursor: pointer; }
+.course-detail-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.course-detail-edit, .course-detail-delete { width: 100%; padding: 9px; border: 0; border-radius: 10px; font-family: inherit; font-size: 12px; cursor: pointer; }
+.course-detail-edit { background: #eef2ea; color: #3c5c46; font-weight: 600; }
+.course-detail-delete { background: #fdecea; color: #c1544b; }
 
 </style>
   <style>
@@ -1084,6 +1097,9 @@ body.courses-mode .content-layout { display: none; }
   const COURSE_COLORS = ['#39785b', '#4a8f6d', '#2f6b8a', '#8f9a3e', '#b07a3c', '#5c8a7a', '#7a6a4a', '#4a7a8a'];
   const PERIOD_HEIGHT = 42; // 桌面每节次行高（与 styles.css .course-schedule 的默认 --period-height 一致）
   const PERIOD_GAP = 4;     // 桌面行间距（与 styles.css 的 row-gap 一致）
+  // 可编辑网格至少铺到第 12 节：否则"本周只有第 1-2 节有课"时，
+  // 第 3 节以后的空白格不存在，用户没法点按空白格补课。
+  const MIN_GRID_PERIODS = 12;
 
   /**
    * 卡片能容纳的标题行数（span 节数 → 桌面/手机各几行 + 是否还放得下教师行）。
@@ -1182,7 +1198,8 @@ body.courses-mode .content-layout { display: none; }
    * ④ 无节次信息课程降级"未排节次"列表
    * @param {Array} allCourses 全部课程
    * @param {number} week 当前查看周（1~25）
-   * @param {object} deps {searchCourses, isInWeek, todayISO} 课程数据层依赖（注入便于单测）
+   * @param {object} deps {searchCourses, isInWeek, todayISO, gridEditing} 课程数据层依赖（注入便于单测）；
+   *   gridEditing=true 时网格总是渲染，并在空白格生成 data-slot-weekday/data-slot-period 命中区（点按新增课程）
    * @returns {{html: string, weeklyCount: number, displayCount: number, hasGrid: boolean}}
    */
   function renderTimetableGrid(allCourses, week, deps) {
@@ -1191,16 +1208,18 @@ body.courses-mode .content-layout { display: none; }
       ? deps.isInWeek
       : () => true;
     const esc = deps && typeof deps.escapeHtml === 'function' ? deps.escapeHtml : escapeHtml;
+    const editable = Boolean(deps && deps.gridEditing);
 
     const weeklyCourses = search(allCourses).filter(c => isInWeek(c, week));
     const withPeriod = weeklyCourses.filter(c => c.weekday >= 1 && c.weekday <= 7 && c.period > 0);
     const noPeriod = weeklyCourses.filter(c => !(c.weekday >= 1 && c.weekday <= 7 && c.period > 0));
-    const maxPeriod = withPeriod.reduce((max, c) => Math.max(max, c.endPeriod || c.period), 0);
+    // 可编辑模式至少铺 MIN_GRID_PERIODS 行，否则"只有前两节有课"时后面的空白格不存在，没法点按补课。
+    const maxPeriod = withPeriod.reduce((max, c) => Math.max(max, c.endPeriod || c.period), editable ? MIN_GRID_PERIODS : 0);
 
     const {displayCourses, overlapGroups} = groupOverlapCourses(withPeriod);
 
     let grid = '';
-    if (displayCourses.length) {
+    if (displayCourses.length || editable) {
       const chips = [];
       for (const course of displayCourses) {
         const span = Math.max(1, (course.endPeriod || course.period) - course.period + 1);
@@ -1228,10 +1247,28 @@ body.courses-mode .content-layout { display: none; }
       const days = WEEKDAY_LABELS.map((label, index) =>
         `<div class="course-day-head${todayWeekday === index + 1 ? ' is-today' : ''}" style="grid-row:1; grid-column:${index + 2}">${esc(label)}</div>`
       ).join('');
+      // 空白格命中区（仅可编辑模式）：透明格铺满无课位置，点按即"在此新增课程"。
+      // 命中区先于卡片渲染，卡片后绘制自然叠在上层；重叠课程的格不算空白。
+      let slots = '';
+      if (editable) {
+        const occupied = new Set();
+        for (const c of withPeriod) {
+          for (let p = c.period; p <= (c.endPeriod || c.period); p++) occupied.add(`${c.weekday}:${p}`);
+        }
+        const cells = [];
+        for (let weekday = 1; weekday <= 7; weekday++) {
+          for (let period = 1; period <= maxPeriod; period++) {
+            if (occupied.has(`${weekday}:${period}`)) continue;
+            cells.push(`<div class="course-slot" data-slot-weekday="${weekday}" data-slot-period="${period}" style="grid-row:${period + 1}; grid-column:${weekday + 1}" role="button" tabindex="0" aria-label="${esc(WEEKDAY_LABELS[weekday - 1])}第 ${period} 节，点按新增课程"></div>`);
+          }
+        }
+        slots = cells.join('');
+      }
       // 行高只由 styles.css 的 --period-height 决定（桌面 46px / 手机媒体查询 46px），
       // 不要写内联变量——内联优先级更高，会让媒体查询永远失效。
       grid = `<section class="course-schedule" aria-label="周课表网格" style="grid-template-rows:auto repeat(${maxPeriod}, var(--period-height))">
         ${days}
+        ${slots}
         ${labels.join('')}
         ${chips.join('')}
       </section>`;
@@ -1260,7 +1297,7 @@ body.courses-mode .content-layout { display: none; }
     };
   }
 
-  const api = {renderTimetableGrid, groupOverlapCourses, courseColor, chipLineBudget, PERIOD_HEIGHT};
+  const api = {renderTimetableGrid, groupOverlapCourses, courseColor, chipLineBudget, PERIOD_HEIGHT, MIN_GRID_PERIODS};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ShixuTimetable = api;
 })(typeof window !== 'undefined' ? window : globalThis);

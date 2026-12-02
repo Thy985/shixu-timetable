@@ -134,3 +134,40 @@ test('【红→绿】行高不再内联写死：手机媒体查询的 --period-h
   assert.ok(!/--period-height\s*:/.test(result.html), '网格不内联定义行高变量（var() 引用允许）');
   assert.ok(result.html.includes('grid-template-rows:auto repeat('), '行数仍按最大节次生成');
 });
+
+test('【绿】gridEditing：空白格渲染命中区，已占用格不渲染', () => {
+  const editingDeps = {...deps, gridEditing: true};
+  const result = renderTimetableGrid([
+    course({id: 'a', title: 'A', weekday: 1, period: 1, endPeriod: 2})
+  ], 1, editingDeps);
+  assert.ok(result.html.includes('data-slot-weekday="1" data-slot-period="3"'), '周一第 3 节是空白格');
+  assert.ok(result.html.includes('data-slot-weekday="2" data-slot-period="1"'), '周二第 1 节是空白格');
+  assert.ok(!result.html.includes('data-slot-weekday="1" data-slot-period="1"'), '周一第 1 节有课，不铺命中区');
+  assert.ok(!result.html.includes('data-slot-weekday="1" data-slot-period="2"'), '周一第 2 节在课程跨度内，不铺命中区');
+  assert.ok(result.html.includes('role="button"'), '命中区可聚焦，键盘可操作');
+});
+
+test('【绿】gridEditing：空课表也铺出可点按的网格（不落空状态）', () => {
+  const result = renderTimetableGrid([], 1, {...deps, gridEditing: true});
+  assert.ok(result.hasGrid, '可编辑模式总是渲染网格');
+  assert.ok(result.html.includes('data-slot-weekday="1" data-slot-period="1"'), '第一格可点按');
+  assert.ok(!result.html.includes('本周没有课程'), '不再显示空状态');
+  const min = api.MIN_GRID_PERIODS;
+  assert.ok(result.html.includes(`repeat(${min}, var(--period-height))`), `至少铺 ${min} 节，留出补课空间`);
+});
+
+test('【绿】非编辑模式不渲染空白格命中区（预览页/只读视图保持原样）', () => {
+  const result = renderTimetableGrid([
+    course({id: 'a', title: 'A', weekday: 1, period: 1, endPeriod: 2})
+  ], 1, deps);
+  assert.ok(!result.html.includes('data-slot-weekday'), '默认只读，不铺命中区');
+  assert.ok(!result.html.includes('data-slot-period'));
+});
+
+test('【绿】gridEditing：多周课程只按本周是否出现决定占用，不把别的周的课当空白', () => {
+  const odd = course({id: 'odd', title: '单周课', weeks: '1-16周(单)', weekday: 2, period: 1, endPeriod: 2});
+  const week2 = renderTimetableGrid([odd], 2, {...deps, gridEditing: true});
+  assert.ok(week2.html.includes('data-slot-weekday="2" data-slot-period="1"'), '双周课不在本周，该格可点按新增');
+  const week1 = renderTimetableGrid([odd], 1, {...deps, gridEditing: true});
+  assert.ok(!week1.html.includes('data-slot-weekday="2" data-slot-period="1"'), '单周课在本周，该格被占用');
+});

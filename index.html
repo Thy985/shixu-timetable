@@ -85,6 +85,7 @@
           <button type="button" id="course-week-next" aria-label="下一周">›</button>
           <button type="button" id="course-week-today" class="course-week-today">本周</button>
         </div>
+        <p class="course-edit-hint">点按空白格新增课程，点按课程卡片查看详情</p>
         <div id="course-grid" class="course-grid" aria-live="polite"></div>
         <div class="course-detail-backdrop" id="course-detail-backdrop" hidden></div>
         <div class="course-detail" id="course-detail" hidden role="dialog" aria-modal="true" aria-label="课程详情"></div>
@@ -135,10 +136,23 @@
     </section>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="modal-backdrop" id="course-modal-backdrop" hidden>
+    <section class="task-modal course-modal" role="dialog" aria-modal="true" aria-labelledby="course-modal-title">
+      <div class="modal-handle"></div><div class="modal-header"><div><span class="modal-kicker" id="course-modal-kicker">给这一格填一门课</span><h2 id="course-modal-title">新增课程</h2></div><button class="modal-close" id="course-modal-close" aria-label="关闭">×</button></div>
+      <form id="course-form">
+        <label class="field-label" for="course-title">课程名称</label><input class="title-input" id="course-title" name="title" placeholder="比如：高等数学" maxlength="120" required autocomplete="off" />
+        <div class="field-grid"><div><label class="field-label" for="course-teacher">教师 <span>可选</span></label><input id="course-teacher" name="teacher" maxlength="60" autocomplete="off" /></div><div><label class="field-label" for="course-location">地点 <span>可选</span></label><input id="course-location" name="location" maxlength="60" autocomplete="off" /></div></div>
+        <div class="field-grid"><div><label class="field-label" for="course-weekday">星期</label><select id="course-weekday" name="weekday"><option value="1">周一</option><option value="2">周二</option><option value="3">周三</option><option value="4">周四</option><option value="5">周五</option><option value="6">周六</option><option value="7">周日</option><option value="0">未标注</option></select></div><div><label class="field-label" for="course-weeks">周次 <span>可选</span></label><input id="course-weeks" name="weeks" placeholder="如 1-16周 / 单周" maxlength="30" autocomplete="off" /></div></div>
+        <div class="field-grid"><div><label class="field-label" for="course-period">开始节次</label><select id="course-period" name="period"></select></div><div><label class="field-label" for="course-end-period">结束节次</label><select id="course-end-period" name="endPeriod"></select></div></div>
+        <div class="field-grid"><div><label class="field-label" for="course-start-time">开始时间 <span>可选</span></label><input id="course-start-time" name="startTime" type="time" /></div><div><label class="field-label" for="course-end-time">结束时间 <span>可选</span></label><input id="course-end-time" name="endTime" type="time" /></div></div>
+        <div class="modal-actions"><button class="cancel-button" type="button" id="course-cancel">取消</button><button class="save-button" type="submit"><span id="course-save-label">新增课程</span><span>→</span></button></div>
+      </form>
+    </section>
+  </div>
   <script src="records.js?v=1" defer></script>
   <script src="courses.js?v=1" defer></script>
   <script src="course-import.js?v=1" defer></script>
-  <script src="timetable-render.js?v=1" defer></script>
-  <script src="app.js?v=2.0" defer></script>
+  <script src="timetable-render.js?v=2" defer></script>
+  <script src="app.js?v=2.1" defer></script>
 </body>
 </html>
