@@ -11,9 +11,9 @@
 schema_version: 1
 task_id: 1639d353
 task_slug: appfunction-course-detail
-status: verified-pending-commit
+status: committed (3339328)
 started_at: 2026-12-02T22:19:20.158902
-last_checkpoint_at: 2026-12-02T23:05:00
+last_checkpoint_at: 2026-12-02T23:20:00
 ```
 
 ## 1. Artifacts
@@ -96,6 +96,7 @@ gates:
 - 2026-12-02T22:45 | courses.js courseDisplay 四件套 + app.js toCourseSummary/toTaskSummary + Kotlin 模型补字段 | 验证
 - 2026-12-02T22:55 | 84 单测绿、Kotlin 编译 0、KSP 工厂含新字段 | 浏览器冒烟
 - 2026-12-02T23:05 | 浏览器实测课程/任务回调均带可读安排与地点 | 版本号+同步+文档+提交
+- 2026-12-02T23:20 | 原子提交 3339328（18 files，含 .agent 四件套） | 待真机验收
 ```
 
 ## 5. Rollback
