@@ -275,6 +275,8 @@ data class TaskSummary(
     val date: String,
     /** 目标时间 HH:mm 或空 */
     val time: String?,
+    /** 备注；课程任务含节次、教师、地点与周次（如"第1-2节 · 于承敏 · 西10-C125 · 1-16周"） */
+    val note: String,
     /** 分类 */
     val category: String,
     /** 优先级 */
@@ -327,8 +329,10 @@ data class CourseSummary(
     val title: String,
     /** 教师 */
     val teacher: String,
-    /** 上课地点 */
+    /** 上课地点（原始值；教务导入的课通常有，手填课程可能为空） */
     val location: String,
+    /** 上课地点可读标签；无地点时为"未标注" */
+    val locationLabel: String,
     /** 星期：1=周一 … 7=周日，0=未标注 */
     val weekday: Int,
     /** 星期中文标签，如"周一" */
@@ -337,12 +341,20 @@ data class CourseSummary(
     val period: Int,
     /** 结束节次 */
     val endPeriod: Int,
+    /** 节次可读标签，如"第1-2节"；未排节次时为空 */
+    val periodLabel: String,
+    /** 时段标签："上午"（1-4 节）/"下午"（5-8 节）/"晚上"（9-10 节）；未知为空 */
+    val daypartLabel: String,
     /** 周次文本，如"1-16周(单)"；空表示全周 */
     val weeks: String,
-    /** 开始时间 HH:mm 或空 */
+    /** 开始时间 HH:mm 或空（教务网格导入的课没有钟点时间） */
     val startTime: String,
     /** 结束时间 HH:mm 或空 */
-    val endTime: String
+    val endTime: String,
+    /** 钟点时间可读标签，如"08:00-09:40"；无时间信息时为空 */
+    val timeLabel: String,
+    /** 一句话完整安排，如"周一 上午 第1-2节 · 1-16周 · 西10-C125"；直接向用户转述即可 */
+    val scheduleLabel: String
 )
 
 @AppFunctionSerializable(isDescribedByKDoc = true)

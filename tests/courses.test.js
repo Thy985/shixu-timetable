@@ -185,6 +185,52 @@ test('findConflicts：同节次单双周分班不误报，真重叠才报', () =
   assert.equal(C.findConflicts([overlap, noPeriod]).length, 0);
 });
 
+test('periodRangeLabel / daypartLabel：节次翻译成可读时段', () => {
+  assert.equal(C.periodRangeLabel(1, 2), '第1-2节');
+  assert.equal(C.periodRangeLabel(3, 3), '第3节');
+  assert.equal(C.periodRangeLabel(5, 0), '第5节', '结束节次缺失按单节');
+  assert.equal(C.periodRangeLabel(0, 0), '', '未排节次为空');
+  assert.equal(C.daypartLabel(1), '上午');
+  assert.equal(C.daypartLabel(4), '上午');
+  assert.equal(C.daypartLabel(5), '下午');
+  assert.equal(C.daypartLabel(8), '下午');
+  assert.equal(C.daypartLabel(9), '晚上');
+  assert.equal(C.daypartLabel(10), '晚上');
+  assert.equal(C.daypartLabel(0), '');
+});
+
+test('courseDisplay：教务网格课（只有节次无钟点）也能给出可读安排', () => {
+  // 真实导入形态：period=1/endPeriod=2，startTime 为空。
+  const course = {title: '计算机网络★', teacher: '于承敏', location: '西10-C125', weekday: 1, period: 1, endPeriod: 2, weeks: '1-16周', startTime: '', endTime: ''};
+  const d = C.courseDisplay(course);
+  assert.equal(d.periodLabel, '第1-2节');
+  assert.equal(d.daypartLabel, '上午');
+  assert.equal(d.timeLabel, '', '不虚构学校作息时间');
+  assert.equal(d.locationLabel, '西10-C125');
+  assert.equal(d.scheduleLabel, '周一 上午 第1-2节 · 1-16周 · 西10-C125');
+});
+
+test('courseDisplay：课程自带钟点时间优先，不借用同节次其他课的时间', () => {
+  const course = {title: '讲座', location: '', weekday: 2, period: 9, endPeriod: 10, startTime: '19:00', endTime: '20:40'};
+  const hint = {9: {start: '18:30', end: '20:00'}};
+  const d = C.courseDisplay(course, hint);
+  assert.equal(d.timeLabel, '19:00-20:40');
+  assert.equal(d.locationLabel, '未标注');
+  assert.equal(d.scheduleLabel, '周二 晚上 第9-10节 19:00-20:40');
+});
+
+test('courseDisplay：同节次其他课带时间时作为参考，实践课无排课信息有兜底', () => {
+  const grid = {title: '数据结构★', location: '西10-C125', weekday: 4, period: 1, endPeriod: 2, startTime: '', endTime: ''};
+  const withTime = {title: '大学英语', weekday: 2, period: 1, endPeriod: 2, startTime: '08:00', endTime: '09:40'};
+  const map = C.periodTimeMap([grid, withTime]);
+  assert.equal(C.courseDisplay(grid, map).timeLabel, '08:00-09:40', '同节次有真实时间可借用');
+  const practice = {title: '数据结构课程设计', teacher: '马鸣啸', location: '', weekday: 0, period: 0, endPeriod: 0, weeks: '1-18周'};
+  const d = C.courseDisplay(practice);
+  assert.equal(d.periodLabel, '');
+  assert.equal(d.locationLabel, '未标注');
+  assert.equal(d.scheduleLabel, '未排上课时间 · 1-18周', '没有排课信息时不编造星期/节次');
+});
+
 test('weekTimetable：按周次过滤、只含有节次课程、组内按节次排序', () => {
   const list = [
     {id: 'a', title: 'A', weekday: 1, period: 5, endPeriod: 6, weeks: '1-16周'},

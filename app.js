@@ -1323,10 +1323,7 @@
       const tasks = bridge.getTasks()
         .filter(t => `${t.title} ${t.note || ''}`.toLocaleLowerCase().includes(query))
         .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '99:99').localeCompare(b.time || '99:99'));
-      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(tasks.map(t => ({
-        id: t.id, title: t.title, date: t.date, time: t.time || null,
-        category: t.category, priority: t.priority, done: t.done
-      }))));
+      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(tasks.map(toTaskSummary)));
     },
     listTasks(params, callbackId) {
       let tasks = bridge.getTasks();
@@ -1335,10 +1332,7 @@
       if (status === 'pending') tasks = tasks.filter(t => !t.done);
       else if (status === 'completed') tasks = tasks.filter(t => t.done);
       tasks.sort((a, b) => a.date.localeCompare(b.date) || (a.time || '99:99').localeCompare(b.time || '99:99'));
-      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(tasks.map(t => ({
-        id: t.id, title: t.title, date: t.date, time: t.time || null,
-        category: t.category, priority: t.priority, done: t.done
-      }))));
+      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(tasks.map(toTaskSummary)));
     },
     getWeekSchedule(params, callbackId) {
       const today = bridge.getToday();
@@ -1351,10 +1345,7 @@
       const tasks = bridge.getTasks()
         .filter(t => t.date >= weekStart && t.date <= weekEnd)
         .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '99:99').localeCompare(b.time || '99:99'));
-      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(tasks.map(t => ({
-        id: t.id, title: t.title, date: t.date, time: t.time || null,
-        category: t.category, priority: t.priority, done: t.done
-      }))));
+      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(tasks.map(toTaskSummary)));
     },
     getTodaySummary(params, callbackId) {
       const todayISO = bridge.getToday();
@@ -1366,7 +1357,7 @@
         completed,
         pending: tasks.length - completed,
         completionRate: tasks.length ? Math.round(completed / tasks.length * 100) : 0,
-        tasks: tasks.map(t => ({id: t.id, title: t.title, date: t.date, time: t.time || null, category: t.category, priority: t.priority, done: t.done}))
+        tasks: tasks.map(toTaskSummary)
       };
       window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(result));
     },
@@ -1419,12 +1410,15 @@
       const list = bridge.getCourses()
         .filter(c => c.weekday === weekday && c.period > 0 && (!(week > 0) || window.ShixuCourses.isInWeek(c, week)))
         .sort((a, b) => a.period - b.period);
-      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(list.map(toCourseSummary)));
+      const periodTimes = window.ShixuCourses.periodTimeMap(bridge.getCourses());
+      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(list.map(c => toCourseSummary(c, periodTimes))));
     },
     getWeekTimetable(params, callbackId) {
       const week = Math.min(25, Math.max(1, Number(params.week) || bridge.getTermWeek() || 1));
-      const groups = window.ShixuCourses.weekTimetable(bridge.getCourses(), week);
-      const flat = groups.flatMap(group => group.items.map(toCourseSummary));
+      const all = bridge.getCourses();
+      const groups = window.ShixuCourses.weekTimetable(all, week);
+      const periodTimes = window.ShixuCourses.periodTimeMap(all);
+      const flat = groups.flatMap(group => group.items.map(c => toCourseSummary(c, periodTimes)));
       window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(flat));
     },
     listCourses(params, callbackId) {
@@ -1434,7 +1428,8 @@
         list = list.filter(c => `${c.title} ${c.teacher} ${c.location}`.toLocaleLowerCase().includes(query));
       }
       list = list.slice().sort((a, b) => (a.weekday || 8) - (b.weekday || 8) || a.period - b.period);
-      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(list.map(toCourseSummary)));
+      const periodTimes = window.ShixuCourses.periodTimeMap(bridge.getCourses());
+      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(list.map(c => toCourseSummary(c, periodTimes))));
     },
     createCourse(params, callbackId) {
       const weekday = Math.min(7, Math.max(0, Math.round(Number(params.weekday)) || 0));
@@ -1477,10 +1472,7 @@
       const list = bridge.getTasks()
         .filter(t => !t.done && t.date < today)
         .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '99:99').localeCompare(b.time || '99:99'));
-      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(list.map(t => ({
-        id: t.id, title: t.title, date: t.date, time: t.time || null,
-        category: t.category, priority: t.priority, done: t.done
-      }))));
+      window.ShixuAppFunctionNative?.callback?.(callbackId, JSON.stringify(list.map(toTaskSummary)));
     }
   };
   // AppFunction 返回给原生层的记录/课程摘要（字段与 Kotlin 的 @AppFunctionSerializable 一一对应）。
@@ -1494,20 +1486,36 @@
       source: record.source || 'manual'
     };
   }
-  function toCourseSummary(course) {
+  // 课程摘要：除原始字段外附带可读标签。教务网格导入的课只有节次号没有钟点，
+  // 若不翻译成"上午 第1-2节"，系统级 AI 只能看到裸数字，回答不了"什么时候上课"。
+  // periodTimes 由调用方从整份课程列表推导（同节次有其他课带时间时可借用作参考）。
+  function toCourseSummary(course, periodTimes = {}) {
     const weekdayLabels = ['未标注', '周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    const display = window.ShixuCourses.courseDisplay(course, periodTimes);
     return {
       id: course.id,
       title: course.title,
       teacher: course.teacher || '',
-      location: course.location || '',
+      location: display.locationLabel === '未标注' ? '' : display.locationLabel,
+      locationLabel: display.locationLabel,
       weekday: course.weekday || 0,
       weekdayLabel: weekdayLabels[course.weekday] || '未标注',
       period: course.period || 0,
       endPeriod: course.endPeriod || course.period || 0,
+      periodLabel: display.periodLabel,
+      daypartLabel: display.daypartLabel,
       weeks: course.weeks || '',
       startTime: course.startTime || '',
-      endTime: course.endTime || ''
+      endTime: course.endTime || '',
+      timeLabel: display.timeLabel,
+      scheduleLabel: display.scheduleLabel
+    };
+  }
+  // 任务摘要：课程任务把节次/地点放在 note 里，不给 note 的话 AI 只看到标题和空时间。
+  function toTaskSummary(task) {
+    return {
+      id: task.id, title: task.title, date: task.date, time: task.time || null,
+      note: task.note || '', category: task.category, priority: task.priority, done: task.done
     };
   }
   // 新版本提示：检测到 waiting worker 时才出现，点击 skipWaiting 后刷新；不做自动刷新。

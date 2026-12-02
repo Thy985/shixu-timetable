@@ -272,6 +272,7 @@ internal object TaskBridge {
                     title = obj.optString("title", ""),
                     date = obj.optString("date", ""),
                     time = obj.optString("time", null),
+                    note = obj.optString("note", ""),
                     category = obj.optString("category", "生活"),
                     priority = obj.optString("priority", "medium"),
                     done = obj.optBoolean("done", false)
@@ -337,13 +338,18 @@ internal object TaskBridge {
                     title = obj.optString("title", ""),
                     teacher = obj.optString("teacher", ""),
                     location = obj.optString("location", ""),
+                    locationLabel = obj.optString("locationLabel", "未标注"),
                     weekday = obj.optInt("weekday", 0),
                     weekdayLabel = obj.optString("weekdayLabel", "未标注"),
                     period = obj.optInt("period", 0),
                     endPeriod = obj.optInt("endPeriod", 0),
+                    periodLabel = obj.optString("periodLabel", ""),
+                    daypartLabel = obj.optString("daypartLabel", ""),
                     weeks = obj.optString("weeks", ""),
                     startTime = obj.optString("startTime", ""),
-                    endTime = obj.optString("endTime", "")
+                    endTime = obj.optString("endTime", ""),
+                    timeLabel = obj.optString("timeLabel", ""),
+                    scheduleLabel = obj.optString("scheduleLabel", "")
                 )
             }
         } catch (_: Exception) {
@@ -362,6 +368,7 @@ internal object TaskBridge {
                     title = t.optString("title", ""),
                     date = t.optString("date", ""),
                     time = t.optString("time", null),
+                    note = t.optString("note", ""),
                     category = t.optString("category", "生活"),
                     priority = t.optString("priority", "medium"),
                     done = t.optBoolean("done", false)

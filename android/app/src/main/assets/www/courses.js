@@ -169,6 +169,74 @@
     return conflicts;
   }
 
+  // ── 可读展示（AppFunction / 详情页共用）──────────────────────
+  // 教务网格只给节次号（1~10），没有钟点时间。这里把节次翻译成学生看得懂的
+  // "上午/下午/晚上 + 第X-Y节"；钟点时间只在课程本身带时间、或同列表其他课程
+  // 能为该节次提供时间线索时输出——不虚构学校作息表（各校上课时间不同）。
+  const DAYPARTS = [[1, 4, '上午'], [5, 8, '下午'], [9, 10, '晚上']];
+
+  /** 节次 → 时段标签（1-4 上午 / 5-8 下午 / 9-10 晚上）；未知返回空串。 */
+  function daypartLabel(period) {
+    const p = Number(period) || 0;
+    if (p <= 0) return '';
+    const found = DAYPARTS.find(([from, to]) => p >= from && p <= to);
+    return found ? found[2] : '';
+  }
+
+  /** 节次区间 → "第1-2节" / "第3节"；未排节次返回空串。 */
+  function periodRangeLabel(period, endPeriod) {
+    const start = Number(period) || 0;
+    if (start <= 0) return '';
+    const end = Math.max(start, Number(endPeriod) || start);
+    return end > start ? `第${start}-${end}节` : `第${start}节`;
+  }
+
+  /**
+   * 从课程列表推导节次→钟点时间映射（同节次取最早开始、最晚结束）。
+   * 与课表网格（app.js renderCourses）的推导口径一致：只有真实带时间的课程才参与。
+   */
+  function periodTimeMap(list) {
+    const map = {};
+    for (const course of Array.isArray(list) ? list : []) {
+      const period = Number(course?.period) || 0;
+      const start = /^\d{2}:\d{2}$/.test(course?.startTime || '') ? course.startTime : '';
+      if (period <= 0 || !start) continue;
+      const end = /^\d{2}:\d{2}$/.test(course?.endTime || '') ? course.endTime : '';
+      if (!map[period] || start < map[period].start) map[period] = {start, end};
+    }
+    return map;
+  }
+
+  /**
+   * 课程的可读展示字段（供 AppFunction 返回给系统级 AI）：
+   * {periodLabel, daypartLabel, timeLabel, scheduleLabel, locationLabel}。
+   * scheduleLabel 是一句可直接朗读的安排，如
+   * "周一 上午 第1-2节 08:00-09:40 · 1-16周 · 西10-C125"。
+   */
+  function courseDisplay(course, periodTimes = {}) {
+    const period = Number(course?.period) || 0;
+    const periodLabel = periodRangeLabel(period, course?.endPeriod);
+    const daypart = daypartLabel(period);
+    const ownStart = /^\d{2}:\d{2}$/.test(course?.startTime || '') ? course.startTime : '';
+    const ownEnd = /^\d{2}:\d{2}$/.test(course?.endTime || '') ? course.endTime : '';
+    const hint = periodTimes[period] || null;
+    const start = ownStart || (hint ? hint.start : '');
+    // 自带开始时间时不再借用同节次其他课的时间，避免拼出不存在的区间。
+    const end = ownStart ? ownEnd : (hint ? hint.end : '');
+    const timeLabel = start ? (end ? `${start}-${end}` : start) : '';
+    const weekdayLabels = ['', '周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    const weekdayLabel = weekdayLabels[Number(course?.weekday) || 0] || '';
+    const whenPart = [weekdayLabel, daypart, periodLabel, timeLabel].filter(Boolean).join(' ') || '未排上课时间';
+    const location = String(course?.location || '').trim();
+    return {
+      periodLabel,
+      daypartLabel: daypart,
+      timeLabel,
+      scheduleLabel: [whenPart, String(course?.weeks || '').trim(), location].filter(Boolean).join(' · '),
+      locationLabel: location || '未标注'
+    };
+  }
+
   /**
    * 某周的课表视图：[{weekday, label, items}]，只含有星期和节次的课程，
    * 组内按节次排序（与网格从上到下一致），空天被过滤。
@@ -203,5 +271,5 @@
     return groups;
   }
 
-  window.ShixuCourses = {normalizeCourses, createCourse, deleteCourse, mergeCourses, searchCourses, groupByWeekday, weekTimetable, parseWeeks, isInWeek, weeksIntersect, findConflicts};
+  window.ShixuCourses = {normalizeCourses, createCourse, deleteCourse, mergeCourses, searchCourses, groupByWeekday, weekTimetable, parseWeeks, isInWeek, weeksIntersect, findConflicts, daypartLabel, periodRangeLabel, periodTimeMap, courseDisplay};
 })();
