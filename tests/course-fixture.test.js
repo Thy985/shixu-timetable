@@ -186,6 +186,21 @@ test('【绿】fixture 集成：多段周次完整保留', {skip: !hasFixture}, 
   assert.equal(marx.weeks, '1-2周,4-16周');
 });
 
+test('【绿】fixture 集成：课程按周次展开到今天/日程', {skip: !hasFixture}, () => {
+  // 2026-11-02 是周一，作为学期第 1 周锚点；两周窗口覆盖第 1、2 周。
+  const tasks = api.expandCourseTasks(parsed, '2026-11-02', 14, {termStartISO: '2026-11-02'});
+  const onMonday1 = tasks.filter(t => t.date === '2026-11-02');
+  assert.equal(onMonday1.length, 4, `第 1 周周一应有 4 门课，实际: ${onMonday1.map(t => t.title).join(',')}`);
+  // 用户报告的缺陷：周一下午的马原要出现在日程里（第 1、2 周都在）。
+  assert.ok(tasks.some(t => t.title === '【调】马克思主义基本原理★' && t.date === '2026-11-02' && t.note.includes('第5-6节')));
+  assert.ok(tasks.some(t => t.title === '【调】马克思主义基本原理★' && t.date === '2026-11-09'));
+  // 形势与政策（三）只有 14-17 周，两周窗口内不应出现。
+  assert.equal(tasks.filter(t => t.title === '形势与政策（三）★').length, 0);
+  // 双周课：第 1 周周五不排，第 2 周周五排。
+  assert.ok(!tasks.some(t => t.title === '线性代数★' && t.date === '2026-11-06' && t.note.includes('第3-4节')));
+  assert.ok(tasks.some(t => t.title === '线性代数★' && t.date === '2026-11-13' && t.note.includes('第3-4节')));
+});
+
 test('【绿】fixture 集成：单双周标注保留', {skip: !hasFixture}, () => {
   const oddEven = parsed.filter(c => /\(单\)|\(双\)/.test(c.weeks));
   assert.equal(oddEven.length, 4, `单双周课程应有 4 条，实际: ${oddEven.map(c => c.title + ':' + c.weeks).join(', ')}`);

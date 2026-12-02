@@ -69,7 +69,7 @@ gates:
     status: passed
     evidence: >-
       node --check course-import.js && node --check app.js → exit 0;
-      node --test tests/*.test.js → tests 71, pass 71, fail 0;
+      node --test tests/*.test.js → tests 72, pass 72, fail 0;
       node sync-assets.js --check → "All assets in sync", exit 0;
       node preview/build-preview.cjs → 202930 chars
   G_stop:

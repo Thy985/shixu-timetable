@@ -38,7 +38,7 @@ what_changes:
 how_to_verify:
   tests:
     - node --check course-import.js && node --check app.js
-    - node --test tests/*.test.js        # 71 pass / 0 fail
+    - node --test tests/*.test.js        # 72 pass / 0 fail
     - node sync-assets.js --check        # All assets in sync
   manual_steps:
     - 课表页导入 tests/fixtures/jwxt-page.html → 18 门课全部出现，含周一 5-6/9-10 节马原与周二 9-10 节形势与政策（三）。
@@ -52,7 +52,7 @@ feedback_signals:
   failure_metrics:
     - 任一课程在课表页缺失 / 课程任务在窗口内缺失或复活已删任务。
 done_when:
-  - 71 个单测全绿，sync-assets --check 通过。
+  - 72 个单测全绿，sync-assets --check 通过。
   - 真机/预览页导入后 18 门课与课程任务可见（人工确认）。
 ```
 
