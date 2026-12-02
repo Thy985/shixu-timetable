@@ -135,6 +135,40 @@
     return !weeks || weeks.has(week);
   }
 
+  /**
+   * 两门课的周次是否相交：任一为全周（无法解析）视为相交。
+   * 冲突检测用——单双周分班的两门课同节次但周次不相交时并不是真冲突。
+   */
+  function weeksIntersect(a, b) {
+    const weeksA = parseWeeks(a?.weeks);
+    const weeksB = parseWeeks(b?.weeks);
+    if (!weeksA || !weeksB) return true;
+    for (const week of weeksA) if (weeksB.has(week)) return true;
+    return false;
+  }
+
+  /**
+   * 时间冲突检测：同星期 + 节次区间相交 + 周次集合相交 = 冲突。
+   * 返回 [a, b] 对数组。导入预览与课程数据层共用同一判定，避免两处口径漂移。
+   */
+  function findConflicts(list) {
+    const conflicts = [];
+    const byDay = [1, 2, 3, 4, 5, 6, 7].map(weekday =>
+      list.filter(item => item.weekday === weekday && item.period > 0)
+        .sort((a, b) => a.period - b.period));
+    for (const dayCourses of byDay) {
+      for (let i = 0; i < dayCourses.length; i++) {
+        for (let j = i + 1; j < dayCourses.length; j++) {
+          const a = dayCourses[i], b = dayCourses[j];
+          if (b.period > (a.endPeriod || a.period)) break; // 已排序，提前退出
+          if (!weeksIntersect(a, b)) continue;
+          conflicts.push([a, b]);
+        }
+      }
+    }
+    return conflicts;
+  }
+
   /** 按星期分组：[{weekday, label, items}]，周一~周日在前，未标注星期的排最后；组内按开始时间排序。空分组被过滤。 */
   function groupByWeekday(list) {
     const labels = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
@@ -151,5 +185,5 @@
     return groups;
   }
 
-  window.ShixuCourses = {normalizeCourses, createCourse, deleteCourse, mergeCourses, searchCourses, groupByWeekday, parseWeeks, isInWeek};
+  window.ShixuCourses = {normalizeCourses, createCourse, deleteCourse, mergeCourses, searchCourses, groupByWeekday, parseWeeks, isInWeek, weeksIntersect, findConflicts};
 })();

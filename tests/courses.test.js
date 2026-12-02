@@ -152,3 +152,35 @@ test('isInWeek：单双周课只在对应周显示', () => {
   assert.equal(C.isInWeek(evenCourse, 3), false, '第 3 周（单周）无课');
   assert.equal(C.isInWeek({weeks: ''}, 5), true, '无周次信息视为全周');
 });
+
+test('weeksIntersect：单双周同节次不相交；周次区间相交才算冲突', () => {
+  assert.equal(C.weeksIntersect({weeks: '1-16周(单)'}, {weeks: '1-16周(双)'}), false, '单周 vs 双周不相交');
+  assert.equal(C.weeksIntersect({weeks: '1-16周(单)'}, {weeks: '1-16周'}), true, '单周是 1-16 的子集');
+  assert.equal(C.weeksIntersect({weeks: '1-8周'}, {weeks: '9-16周'}), false, '前后不交');
+  assert.equal(C.weeksIntersect({weeks: '1-8周'}, {weeks: '8-16周'}), true, '端点相接也算相交');
+  assert.equal(C.weeksIntersect({weeks: ''}, {weeks: '9-16周'}), true, '无周次信息视为全周');
+  assert.equal(C.weeksIntersect({weeks: '1-2周,4-16周'}, {weeks: '3周'}), false, '多段周次中缺第 3 周');
+  assert.equal(C.weeksIntersect({weeks: '1-2周,4-16周'}, {weeks: '4周'}), true);
+});
+
+test('findConflicts：同节次单双周分班不误报，真重叠才报', () => {
+  const base = {weekday: 1, period: 3, endPeriod: 4, teacher: '', location: ''};
+  const odd = {...base, id: 'odd', title: '单周班', weeks: '1-16周(单)'};
+  const even = {...base, id: 'even', title: '双周班', weeks: '1-16周(双)'};
+  assert.equal(C.findConflicts([odd, even]).length, 0, '单双周分班同节次不是冲突');
+
+  const overlap = {...base, id: 'full', title: '全周班', weeks: '1-16周'};
+  const pairs = C.findConflicts([odd, even, overlap]);
+  assert.equal(pairs.length, 2, '全周班与单周、双周各构成一个冲突');
+  // 跨 vm realm 的数组原型不同，deepEqual 会误判；比较拼接后的字符串。
+  const ids = pairs.map(([a, b]) => [a.id, b.id].sort().join('+')).sort().join(',');
+  assert.equal(ids, 'even+full,full+odd');
+
+  // 相邻节次不算冲突；不同天不算冲突；无节次（未排）不参与
+  const adjacent = {...base, id: 'adj', title: '相邻', weeks: '1-16周', period: 5, endPeriod: 6};
+  assert.equal(C.findConflicts([overlap, adjacent]).length, 0);
+  const otherDay = {...overlap, id: 'day2', weekday: 2};
+  assert.equal(C.findConflicts([overlap, otherDay]).length, 0);
+  const noPeriod = {...overlap, id: 'np', period: 0, endPeriod: 0};
+  assert.equal(C.findConflicts([overlap, noPeriod]).length, 0);
+});

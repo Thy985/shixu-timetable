@@ -171,3 +171,27 @@ test('【绿】gridEditing：多周课程只按本周是否出现决定占用，
   const week1 = renderTimetableGrid([odd], 1, {...deps, gridEditing: true});
   assert.ok(!week1.html.includes('data-slot-weekday="2" data-slot-period="1"'), '单周课在本周，该格被占用');
 });
+
+test('【绿】重叠分组是连通分量：A(1-2) B(2-3) C(3-4) 传递相交合并为一组', () => {
+  // 回归：旧实现每门课只跟"组首"比区间——A 与 B 相交成组后，C 只跟 A(1-2) 比，
+  // 3-4 不与 1-2 相交就被漏在组外，同一时段出现两组各自"重叠"。
+  const a = course({id: 'a', title: 'A', weekday: 1, period: 1, endPeriod: 2});
+  const b = course({id: 'b', title: 'B', weekday: 1, period: 2, endPeriod: 3});
+  const c = course({id: 'c', title: 'C', weekday: 1, period: 3, endPeriod: 4});
+  const {displayCourses, overlapGroups} = groupOverlapCourses([a, b, c]);
+  assert.equal(overlapGroups.length, 1, '三节课应合并为一个重叠组');
+  assert.deepEqual(overlapGroups[0].courses.map(x => x.id).sort(), ['a', 'b', 'c'], '组内含全部三节');
+  assert.equal(displayCourses.length, 1, '网格上只显示组首一张卡片');
+  assert.equal(displayCourses[0].title, '3 门重叠 · 点按查看');
+});
+
+test('【绿】重叠分组：不相交的课仍单独成组，不会被并到前一组的区间里', () => {
+  const a = course({id: 'a', title: 'A', weekday: 1, period: 1, endPeriod: 2});
+  const b = course({id: 'b', title: 'B', weekday: 1, period: 2, endPeriod: 3});
+  const d = course({id: 'd', title: 'D', weekday: 1, period: 6, endPeriod: 7});
+  const e = course({id: 'e', title: 'E', weekday: 1, period: 7, endPeriod: 8});
+  const {overlapGroups} = groupOverlapCourses([a, b, d, e]);
+  assert.equal(overlapGroups.length, 2, '两组互不相交');
+  assert.deepEqual(overlapGroups[0].courses.map(x => x.id), ['a', 'b']);
+  assert.deepEqual(overlapGroups[1].courses.map(x => x.id), ['d', 'e']);
+});

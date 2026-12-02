@@ -104,12 +104,22 @@ function shimDocument(html) {
     };
   }
 
+  // 表格底部"实践课程"行是普通 td[colspan]，parsePracticeCourses 按 td 取文本。
+  function makeTdTexts(body) {
+    const cells = [];
+    const re = /<td\b[^>]*>([\s\S]*?)<\/td>/g;
+    let m;
+    while ((m = re.exec(body))) cells.push({textContent: stripTags(m[1])});
+    return cells;
+  }
+
   return {
     querySelectorAll: sel => {
       if (sel === 'table') return tables.map(body => ({
         querySelectorAll: sel2 => {
           if (sel2 === 'span.time') return makeSpanTime(body);
           if (sel2 === 'td.td_wrap') return makeTdWrap(body);
+          if (sel2 === 'td') return makeTdTexts(body);
           return [];
         }
       }));
@@ -121,9 +131,27 @@ function shimDocument(html) {
 const html = hasFixture ? fs.readFileSync(fixturePath, 'utf8') : '';
 const parsed = html ? api.parseCourseHtml(html, shimDocument(html)) : [];
 
+const gridCourses = parsed.filter(c => c.weekday >= 1 && c.weekday <= 7);
+const practiceCourses = parsed.filter(c => c.weekday === 0);
+
 test('【绿】fixture 集成：真实 HTML 解析出全部课程', {skip: !hasFixture}, () => {
   // fixture 共 18 个 .timetable_con（3 个叠放格：5-3、1-9、2-9）。
-  assert.equal(parsed.length, 18, `应解析出 18 门课程，实际 ${parsed.length}`);
+  assert.equal(gridCourses.length, 18, `网格应解析出 18 门课程，实际 ${gridCourses.length}`);
+});
+
+test('【绿】fixture 集成：实践课程行（; 分隔多门课）不丢失', {skip: !hasFixture}, () => {
+  // 底部"实践课程：A(共18周)/1-18周;B(共18周)/1-18周;"是 td[colspan]，不是 td_wrap；
+  // 旧实现整行丢弃，两门课程设计课在课表里看不到。
+  assert.equal(practiceCourses.length, 2, `实践课程应有 2 门，实际: ${practiceCourses.map(c => c.title).join(',')}`);
+  const byTitle = new Map(practiceCourses.map(c => [c.title, c]));
+  const ds = byTitle.get('数据结构课程设计（课程设计）');
+  assert.ok(ds, '数据结构课程设计应被解析');
+  assert.equal(ds.teacher, '马鸣啸');
+  assert.equal(ds.weeks, '1-18周');
+  const net = byTitle.get('计算机网络课程设计（课程设计）');
+  assert.ok(net, '计算机网络课程设计应被解析');
+  assert.equal(net.teacher, '于承敏');
+  assert.equal(net.weeks, '1-18周');
 });
 
 test('【绿】fixture 集成：ground truth 课程字段', {skip: !hasFixture}, () => {
@@ -163,11 +191,12 @@ test('【绿】fixture 集成：ground truth 课程字段', {skip: !hasFixture},
   }
 });
 
-test('【绿】fixture 集成：全部课程落位星期网格（无 weekday=0）', {skip: !hasFixture}, () => {
-  const zeroWeekday = parsed.filter(c => c.weekday === 0);
-  assert.equal(zeroWeekday.length, 0, `不应有 weekday=0 的课程: ${zeroWeekday.map(c => c.title).join(', ')}`);
-  const zeroPeriod = parsed.filter(c => !(c.period > 0));
-  assert.equal(zeroPeriod.length, 0, `不应有节次缺失的课程: ${zeroPeriod.map(c => c.title).join(', ')}`);
+test('【绿】fixture 集成：网格课程全部落位（实践课程除外）', {skip: !hasFixture}, () => {
+  // 实践课程行天然没有星期/节次（weekday=0/period=0），进课表"未排节次"列表；
+  // 网格课程则必须有星期和节次，否则是解析缺陷。
+  const zeroPeriod = gridCourses.filter(c => !(c.period > 0));
+  assert.equal(zeroPeriod.length, 0, `不应有节次缺失的网格课程: ${zeroPeriod.map(c => c.title).join(', ')}`);
+  assert.equal(practiceCourses.filter(c => c.period > 0).length, 0, '实践课程不应带节次');
 });
 
 test('【绿】fixture 集成：叠放格里的课不被丢弃', {skip: !hasFixture}, () => {

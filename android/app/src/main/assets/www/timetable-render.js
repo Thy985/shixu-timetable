@@ -54,33 +54,46 @@
    * 重叠课程分组（zhengfang scheduleOverlapGroups/timetableEntries 语义）：
    * 同星期内节次区间相交的课程归为一组——展示首门 + "N 门重叠 · 点按查看"，
    * 点按弹出组内课程列表。返回 {displayCourses, overlapGroups}。
+   *
+   * 分组按"连通分量"而不是只跟组首比较：A 1-2 节、B 2-3 节、C 3-4 节互相传递相交时
+   * 旧实现（每门课只跟组首 course 比区间）会把 C 漏在组外，同一时段出现两组各自"重叠"。
+   * 这里维护组的区间并集，新区间与并集相交就并入并扩展并集。
    */
   function groupOverlapCourses(withPeriod) {
-    const grouped = new Set();
     const overlapGroups = [];
     for (let day = 1; day <= 7; day++) {
       const dayCourses = withPeriod
         .filter(c => c.weekday === day)
-        .sort((a, b) => a.period - b.period);
-      for (const course of dayCourses) {
-        if (grouped.has(course.id)) continue;
-        const group = [course];
-        grouped.add(course.id);
-        for (const other of dayCourses) {
-          if (grouped.has(other.id)) continue;
-          const otherEnd = other.endPeriod || other.period;
-          if (other.period <= (course.endPeriod || course.period) && otherEnd >= course.period) {
-            group.push(other);
-            grouped.add(other.id);
+        .sort((a, b) => a.period - b.period || (a.endPeriod || a.period) - (b.endPeriod || b.period));
+      const remaining = [...dayCourses];
+      while (remaining.length) {
+        const group = [remaining.shift()];
+        let groupStart = group[0].period;
+        let groupEnd = group[0].endPeriod || group[0].period;
+        let merged = true;
+        while (merged) {
+          merged = false;
+          for (let i = 0; i < remaining.length; i++) {
+            const other = remaining[i];
+            const otherEnd = other.endPeriod || other.period;
+            if (other.period <= groupEnd && otherEnd >= groupStart) {
+              group.push(other);
+              remaining.splice(i, 1);
+              groupStart = Math.min(groupStart, other.period);
+              groupEnd = Math.max(groupEnd, otherEnd);
+              merged = true;
+              i--;
+            }
           }
         }
         if (group.length > 1) {
+          const head = group[0];
           // 展示课合并组内信息：教师/地点去重拼接，避免“老师待定”误导
           const teachers = [...new Set(group.map(c => c.teacher).filter(Boolean))];
           const locations = [...new Set(group.map(c => c.location).filter(Boolean))];
           overlapGroups.push({
             display: {
-              ...course,
+              ...head,
               title: `${group.length} 门重叠 · 点按查看`,
               teacher: teachers.join(' / '),
               location: locations.join(' / ')

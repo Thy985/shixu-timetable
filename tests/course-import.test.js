@@ -251,3 +251,32 @@ test('【绿】termWeekOf：有锚点按日期精确，无锚点按当前周近�
   assert.equal(termWeekOf('2026-11-09', {termWeek: 8, todayISO: '2026-11-02'}), 9);
   assert.equal(termWeekOf('2026-11-09', {}), 0, '无任何锚点 → 0（调用方据此跳过过滤）');
 });
+
+test('【绿】parsePracticeEntry：;; 空段跳过，周次取最后一个 / 之后，(共N周) 不算标题', () => {
+  const { parsePracticeEntry } = api._internal;
+  const one = parsePracticeEntry('数据结构课程设计（课程设计）●马鸣啸(共18周)/1-18周');
+  assert.ok(one, '正常段落应解析');
+  assert.equal(one.title, '数据结构课程设计（课程设计）');
+  assert.equal(one.teacher, '马鸣啸');
+  assert.equal(one.weeks, '1-18周');
+  assert.equal(one.weekday, 0, '实践课程没有星期');
+  assert.equal(one.period, 0, '实践课程没有节次');
+  assert.equal(parsePracticeEntry(''), null, '空段（;; 的中间）返回 null');
+  assert.equal(parsePracticeEntry('   '), null, '纯空白段返回 null');
+  const bare = parsePracticeEntry('工程训练(共16周)/3-8周');
+  assert.equal(bare.title, '工程训练');
+  assert.equal(bare.teacher, '', '无 ● 时教师为空而不是整段当教师');
+  assert.equal(bare.weeks, '3-8周');
+});
+
+test('【绿】实践课程行：; 与 ； 混用、重复分隔符（;;）、结尾 ; 都不丢课', () => {
+  const { parsePracticeCourses } = api._internal;
+  const table = { querySelectorAll: sel => sel === 'td' ? [{ textContent: '实践课程：A课(共18周)/1-18周;;B课(共18周)/1-18周；C课(共18周)/2-16周(双);' }] : [] };
+  const list = parsePracticeCourses(table);
+  assert.equal(list.length, 3, '三门课都要解析出来');
+  assert.equal(list.map(c => c.title).join(','), 'A课,B课,C课');
+  assert.equal(list[2].weeks, '2-16周(双)', '周次修饰符保留');
+  // 没有"实践课程"字样的单元格不产出课程
+  const plain = { querySelectorAll: sel => sel === 'td' ? [{ textContent: '普通单元格' }] : [] };
+  assert.equal(parsePracticeCourses(plain).length, 0);
+});

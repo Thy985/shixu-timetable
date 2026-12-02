@@ -63,6 +63,9 @@
         if (weekday > 0) weekdayByColumn[column] = weekday;
       }
       // 诊断已移除：真机定位完成后不再需要生产日志。
+      // 网格表底部"实践课程"行（td[colspan] 里用 ; 分隔多门课，如课程设计）不是 td_wrap 单元格，
+      // 旧实现整行丢弃。这类课没有星期/节次，按 weekday=0/period=0 收进"未排节次"。
+      courses.push(...parsePracticeCourses(table));
       for (const cell of table.querySelectorAll('td.td_wrap')) {
         // 同一格可能叠放多门课（调课/分班）：真实页面一个 td 里有多个 .timetable_con，
         // 只取第一个会整条丢掉后面的课（如"形势与政策（三）"与"党史"同在周二 9-10 节）。
@@ -111,6 +114,53 @@
       }
     }
     return dedupeCourses(courses.filter(course => course.title));
+  }
+
+  /**
+   * 网格表底部"实践课程"行 → 课程。该行是 td[colspan]，文本里用 ; 分隔多门课
+   * （如"数据结构课程设计（课程设计）●马鸣啸(共18周)/1-18周;计算机网络课程设计…"）。
+   * 这类课没有星期/节次，按 weekday=0/period=0 收进课表的"未排节次"列表。
+   */
+  function parsePracticeCourses(table) {
+    const courses = [];
+    const cells = typeof table.querySelectorAll === 'function' ? [...table.querySelectorAll('td')] : [];
+    for (const cell of cells) {
+      const text = String(cell.textContent || '');
+      const marker = text.indexOf('实践课程');
+      if (marker === -1) continue;
+      const body = text.slice(marker + '实践课程'.length).replace(/^[：:]\s*/, '');
+      // 分隔符兼容 ; 与 ；，空段（如结尾的 ";" 或手写的 ";;"）自然跳过。
+      for (const segment of body.split(/[;；]/)) {
+        const course = parsePracticeEntry(segment);
+        if (course) courses.push(course);
+      }
+    }
+    return courses;
+  }
+
+  /** "数据结构课程设计（课程设计）●马鸣啸(共18周)/1-18周" → 课程；无法识别返回 null。 */
+  function parsePracticeEntry(segment) {
+    let text = String(segment || '').replace(/\s+/g, ' ').trim();
+    if (!text) return null;
+    // 周次在最后一个 "/" 之后；"(共 N 周)" 只是总周数说明，既不是标题也不是周次。
+    const weeksMatch = text.match(/\/\s*([^/]*?)\s*$/);
+    const weeksText = weeksMatch ? weeksMatch[1] : '';
+    if (weeksMatch) text = text.slice(0, weeksMatch.index);
+    const [head, ...rest] = text.split('●');
+    const teacher = rest.length ? rest.join('●').replace(/\([^)]*\)/g, '').trim() : '';
+    const title = head.replace(/\(共\s*\d+\s*周\)/g, '').trim();
+    if (!title) return null;
+    return {
+      title,
+      teacher,
+      location: '',
+      weekday: 0,
+      startTime: '',
+      endTime: '',
+      weeks: parseGridWeeks(weeksText),
+      period: 0,
+      endPeriod: 0
+    };
   }
 
   /**
@@ -644,7 +694,7 @@
     receiveHtml,
     stableCourseId, // 导入路径用它给课程分配确定性 id（app.js）
     // 暴露内部函数供单测断言
-    _internal: { inferColumnRoles, dedupeCourses, stableCourseId, parseGridWeeks }
+    _internal: { inferColumnRoles, dedupeCourses, stableCourseId, parseGridWeeks, parsePracticeCourses, parsePracticeEntry }
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -1101,19 +1101,10 @@
       if (!course.teacher) issues.push({type: 'missing-teacher', course});
       if (!course.location) issues.push({type: 'missing-location', course});
     }
-    // 导入时冲突检测：同星期 + 节次区间相交 = 冲突（导入不拒绝但要提示）
-    const conflicts = [];
-    for (let day = 1; day <= 7; day++) {
-      const dayCourses = withWeekday.filter(c => c.weekday === day && c.period > 0)
-        .sort((a, b) => a.period - b.period);
-      for (let i = 0; i < dayCourses.length; i++) {
-        for (let j = i + 1; j < dayCourses.length; j++) {
-          const a = dayCourses[i], b = dayCourses[j];
-          if (b.period > (a.endPeriod || a.period)) break; // 已排序，提前退出
-          conflicts.push([a, b]);
-        }
-      }
-    }
+    // 导入时冲突检测：同星期 + 节次区间相交 + 周次集合相交 = 冲突（导入不拒绝但要提示）。
+    // 判定放在 courses.js（findConflicts），与课程数据层共用同一口径，避免两处漂移；
+    // 只看节次会把单双周分班误报成冲突：同一时段但周次不相交的两门课实际上不冲突。
+    const conflicts = window.ShixuCourses.findConflicts(withWeekday);
     return {total: entries.length, withWeekday: withWeekday.length, issues, conflicts};
   }
 
@@ -1182,6 +1173,8 @@
       const existing = tasks.find(task => task.id === id);
       if (!existing) return false;
       tasks = tasks.filter(task => task.id !== id);
+      // 与 UI 删除同语义：课程任务删掉后记墓碑，否则下次课表同步会按课程把它重建出来。
+      if (existing.source === 'course-import') rememberSkippedCourseTask(id);
       if (!saveTasks()) return false;
       render(); return {...existing};
     },
@@ -1192,6 +1185,9 @@
   // 由 Android 原生层（TaskBridge）通过 evaluateJavascript 调用。
   // 每个方法接收参数对象和 callbackId，执行后通过 window.ShixuAppFunctionNative 回传 JSON 结果。
   // 浏览器环境下（ShixuAppFunctionNative 不存在）静默返回，App 内功能不受影响。
+  // 统一走 AgentBridge：它是任务读写的唯一入口（含保存/渲染/墓碑），
+  // 直接操作外层 tasks 会绕过 saveTasks 的失败处理。
+  const bridge = window.ShixuAgentBridge;
   window.ShixuAppFunctionBridge = {
     createTask(params, callbackId) {
       const item = bridge.addTask({
