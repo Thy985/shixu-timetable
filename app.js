@@ -134,7 +134,7 @@
 
   function saveTasks(next = tasks) {
     tasks = next;
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks)); markSchema(); return true; }
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks)); markSchema(); pushWidgetSnapshot(); return true; }
     catch (_) { showToast('设备存储空间不足，清单暂未保存'); return false; }
   }
   function saveRecords(next = records) {
@@ -144,8 +144,38 @@
   }
   function saveCourses(next = courses) {
     courses = next;
-    try { localStorage.setItem(COURSES_KEY, JSON.stringify(courses)); markSchema(); return true; }
+    try { localStorage.setItem(COURSES_KEY, JSON.stringify(courses)); markSchema(); pushWidgetSnapshot(); return true; }
     catch (_) { showToast('设备存储空间不足，课程表暂未保存'); return false; }
+  }
+  /** 当前学期周次：有学期锚点时按给定日期精确计算（导入时存的 termWeek 会随日期过期）。 */
+  function currentTermWeek(iso = todayISO) {
+    if (termStartISO) {
+      const week = window.ShixuCourseImport.termWeekOf(iso, {termStartISO});
+      if (week >= 1) return week;
+    }
+    if (!termWeekKnown) return 0;
+    return termWeek + Math.floor((new Date(`${iso}T12:00:00`) - new Date(`${todayISO}T12:00:00`)) / 86400000 / 7);
+  }
+  // ── 桌面组件快照 ──────────────────────────────────────────────
+  // 组件跑在独立进程，读不到 localStorage，也不能执行页面 JS；
+  // 由这里算出 7 天快照推给原生层落盘（ShixuWidgetNative → WidgetSnapshotStore）。
+  // 只在数据真正落盘成功后调用，保证组件看到的永远是已保存的数据。
+  function pushWidgetSnapshot() {
+    const native = window.ShixuWidgetNative;
+    const builder = window.ShixuWidgetSnapshot;
+    if (!native || !builder) return;
+    // 日期在调用时现算：App 长时间挂后台后恢复，今天可能已经不是加载页面那天。
+    const freshToday = toISO(new Date());
+    const snapshot = builder.buildWidgetSnapshot({
+      courses,
+      tasks,
+      todayISO: freshToday,
+      termWeek: currentTermWeek(freshToday),
+      termStartISO,
+      days: 7
+    }, {courses: window.ShixuCourses, courseImport: window.ShixuCourseImport});
+    if (!snapshot) return;
+    try { native.update(JSON.stringify(snapshot)); } catch (_) { /* 组件刷新失败不影响 App 内功能 */ }
   }
   // 清单 JSON 导出（AppFunctions / 更多菜单共用）。
   function exportTasksJson() {
@@ -1195,14 +1225,7 @@
       render(); return {...existing};
     },
     getCourses: () => courses.map(course => ({...course})),
-    /** 当前学期周次：有学期锚点时按今天精确计算（导入时存的 termWeek 会随日期过期）。 */
-    getTermWeek() {
-      if (termStartISO) {
-        const week = window.ShixuCourseImport.termWeekOf(todayISO, {termStartISO});
-        if (week >= 1) return week;
-      }
-      return termWeekKnown ? termWeek : 0;
-    },
+    getTermWeek: () => currentTermWeek(),
     addCourse(fields) {
       const created = window.ShixuCourses.createCourse(fields);
       if (!created) return false;
@@ -1532,6 +1555,12 @@
     document.body.appendChild(bar);
   }
   setView('today');
+  // 启动即推一次快照：上次关闭 App 后跨过了午夜/进入新的一周时，组件数据需要跟上；
+  // 从后台切回也重推一次（页面可能挂了好几天，todayISO 是加载时的常量）。
+  pushWidgetSnapshot();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') pushWidgetSnapshot();
+  });
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').then(registration => {
       const offered = () => { if (navigator.serviceWorker.controller) showUpdateHint(registration); };

@@ -67,6 +67,7 @@ public final class MainActivity extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
 
         webView.addJavascriptInterface(new CourseImportBridge(this), "ShixuCourseNative");
+        webView.addJavascriptInterface(new WidgetBridge(this), "ShixuWidgetNative");
         webView.addJavascriptInterface(new DebugLogBridge(), "ShixuDebugNative");
         com.shixu.todo.TaskBridge.INSTANCE.attachWebView(webView);
         webView.setWebViewClient(new WebViewClient() {
@@ -172,6 +173,34 @@ public final class MainActivity extends Activity {
             if (message != null && message.length() < 2000) {
                 android.util.Log.println(android.util.Log.INFO, "ShixuDebug", String.valueOf(message));
             }
+        }
+    }
+
+    /**
+     * Web → 原生：桌面组件快照桥。
+     *
+     * 组件进程读不到 WebView 的 localStorage，所以由 Web 层算好快照后推过来落盘，
+     * 再由组件读取渲染。JS 桥在 WebView 的 IO 线程回调，写文件本身是 IO 操作，
+     * 只有刷新组件（AppWidgetManager）需要切回主线程。
+     */
+    public static final class WidgetBridge {
+        private final MainActivity activity;
+
+        WidgetBridge(MainActivity activity) {
+            this.activity = activity;
+        }
+
+        @JavascriptInterface
+        public void update(String json) {
+            boolean accepted = WidgetSnapshotStore.INSTANCE.write(activity, json);
+            if (!accepted) return;
+            activity.runOnUiThread(() -> {
+                try {
+                    ShixuWidgetProvider.Companion.requestUpdate(activity);
+                } catch (Exception exception) {
+                    android.util.Log.w("ShixuWidget", "widget refresh failed", exception);
+                }
+            });
         }
     }
 

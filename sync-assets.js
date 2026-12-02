@@ -12,7 +12,7 @@ const ROOT = path.resolve(__dirname);
 const SRC = path.join(ROOT, 'app.js'); // web root files
 const DST = path.join(ROOT, 'android', 'app', 'src', 'main', 'assets', 'www');
 
-const FILES = ['app.js', 'index.html', 'styles.css', 'sw.js', 'course-import.js', 'courses.js', 'timetable-render.js'];
+const FILES = ['app.js', 'index.html', 'styles.css', 'sw.js', 'course-import.js', 'courses.js', 'timetable-render.js', 'widget-snapshot.js'];
 
 const check = process.argv.includes('--check');
 
@@ -27,8 +27,14 @@ for (const file of FILES) {
   const dst = path.join(DST, file);
   if (!fs.existsSync(src)) continue;
   if (!fs.existsSync(dst)) {
-    console.error(`MISSING in Android: ${file}`);
-    drift++;
+    // 新增的 Web 文件第一次同步时目标端还不存在：--check 报缺失，正常模式直接复制。
+    if (check) {
+      console.error(`MISSING in Android: ${file}`);
+      drift++;
+    } else {
+      fs.writeFileSync(dst, fs.readFileSync(src));
+      console.log(`ADDED: ${file}`);
+    }
     continue;
   }
   const srcContent = fs.readFileSync(src, 'utf8');

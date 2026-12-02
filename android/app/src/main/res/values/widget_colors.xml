@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 与 App 内 Web 层配色一致（styles.css 的 bg / paper / ink / green 变量）。 -->
+    <color name="widget_bg">#F7F8F4</color>
+    <color name="widget_ink">#263129</color>
+    <color name="widget_muted">#879188</color>
+    <color name="widget_green">#39785B</color>
+    <color name="widget_green_soft">#E8F1E9</color>
+    <color name="widget_line">#E8EDE6</color>
+</resources>
