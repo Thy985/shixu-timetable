@@ -25,19 +25,37 @@ const fixtureJs = fs.existsSync(fixturePath)
   ? `\nwindow.__FIXTURE__ = ${JSON.stringify(fs.readFileSync(fixturePath, 'utf8'))};`
   : '\nwindow.__FIXTURE__ = null;';
 
-const standalone = page
-  .replace('<link rel="stylesheet" href="../styles.css" />', `<style>\n${css}\n</style>`)
-  .replace('<script src="../courses.js"></script>', `<script>\n${coursesJs}\n</script>`)
-  .replace('<script src="../course-import.js"></script>', `<script>\n${importJs}\n</script>`)
-  .replace('<script src="../timetable-render.js"></script>', `<script>\n${renderJs}\n${fixtureJs}\n</script>`)
-  // 自动加载 fixture 并渲染
-  .replace('</body>', `<script>
+/**
+ * 单次替换：找不到原文就报错。
+ * 源页面改一个属性、资源换一个路径，replace 会静默失败并产出缺样式/缺脚本的坏页面——
+ * 这种失败在浏览器里只表现为「页面有点怪」，很难追到构建脚本，所以这里必须硬失败。
+ */
+function replaceOnce(html, needle, replacement, label) {
+  if (!html.includes(needle)) {
+    throw new Error(`build-preview: 在 timetable-preview.html 中找不到「${label}」的插入点\n  期望片段: ${needle}`);
+  }
+  return html.replace(needle, replacement);
+}
+
+let standalone = page;
+standalone = replaceOnce(standalone, '<link rel="stylesheet" href="../styles.css" />', `<style>\n${css}\n</style>`, 'styles.css');
+standalone = replaceOnce(standalone, '<script src="../courses.js"></script>', `<script>\n${coursesJs}\n</script>`, 'courses.js');
+standalone = replaceOnce(standalone, '<script src="../course-import.js"></script>', `<script>\n${importJs}\n</script>`, 'course-import.js');
+standalone = replaceOnce(standalone, '<script src="../timetable-render.js"></script>', `<script>\n${renderJs}\n${fixtureJs}\n</script>`, 'timetable-render.js');
+// 自动加载 fixture 并渲染
+standalone = replaceOnce(standalone, '</body>', `<script>
     if (window.__FIXTURE__) {
       document.getElementById('html').value = window.__FIXTURE__;
       document.getElementById('week').value = 3;
       document.getElementById('run').click();
     }
-  </script></body>`);
+  </script></body>`, '</body>');
+
+// 兜底：内联完成后不应再有指向源文件的相对引用，否则说明还有遗漏的插入点。
+const leftover = standalone.match(/(?:src|href)="\.\.\/(?:styles|schedule|courses|course-import|timetable-render)\.(?:css|js)"/);
+if (leftover) {
+  throw new Error(`build-preview: 生成物里仍有未内联的资源引用: ${leftover[0]}`);
+}
 
 const out = path.join(__dirname, 'timetable-preview.standalone.html');
 fs.writeFileSync(out, standalone);
