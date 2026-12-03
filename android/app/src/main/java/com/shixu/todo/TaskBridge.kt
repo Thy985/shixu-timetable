@@ -62,9 +62,54 @@ internal object TaskBridge {
             callJs("completeTask", jsonObject("query" to query)).toTaskResult()
         }
 
+    /**
+     * 按标题关键词恢复任务（撤销完成）。
+     */
+    suspend fun reopenTask(query: String): TaskResult =
+        withContext(Dispatchers.Main) {
+            callJs("reopenTask", jsonObject("query" to query)).toTaskResult()
+        }
+
+    /**
+     * 把逾期任务顺延到今天。
+     */
+    suspend fun postponeTask(query: String): TaskResult =
+        withContext(Dispatchers.Main) {
+            callJs("postponeTask", jsonObject("query" to query)).toTaskResult()
+        }
+
+    /**
+     * 改期：按标题关键词 + 目标日期（YYYY-MM-DD，可选时间 HH:mm）。
+     */
+    suspend fun updateTask(
+        query: String,
+        date: String?,
+        time: String?
+    ): TaskResult = withContext(Dispatchers.Main) {
+        callJs("updateTask", jsonObject(
+            "query" to query, "date" to date, "time" to time
+        )).toTaskResult()
+    }
+
     suspend fun deleteTask(query: String): TaskResult =
         withContext(Dispatchers.Main) {
             callJs("deleteTask", jsonObject("query" to query)).toTaskResult()
+        }
+
+    /**
+     * 关键词搜索任务（标题/备注匹配）。
+     */
+    suspend fun searchTasks(query: String): List<TaskSummary> =
+        withContext(Dispatchers.Main) {
+            parseTaskList(callJs("searchTasks", jsonObject("query" to query)))
+        }
+
+    /**
+     * 本周安排：从给定日期（默认今天所在周）起 7 天内的任务。
+     */
+    suspend fun getWeekSchedule(startDate: String? = null): List<TaskSummary> =
+        withContext(Dispatchers.Main) {
+            parseTaskList(callJs("getWeekSchedule", jsonObject("startDate" to startDate)))
         }
 
     suspend fun listTasks(date: String?, status: String?): List<TaskSummary> =
@@ -76,6 +121,71 @@ internal object TaskBridge {
     suspend fun getTodaySummary(): TodaySummary = withContext(Dispatchers.Main) {
         parseTodaySummary(callJs("getTodaySummary", jsonObject()))
     }
+
+    suspend fun getOverdueTasks(): List<TaskSummary> =
+        withContext(Dispatchers.Main) {
+            parseTaskList(callJs("getOverdueTasks", jsonObject()))
+        }
+
+    // ── 记录 ───────────────────────────────────────────────────
+
+    suspend fun createRecord(content: String): RecordResult =
+        withContext(Dispatchers.Main) {
+            callJs("createRecord", jsonObject("content" to content)).toRecordResult()
+        }
+
+    suspend fun searchRecords(query: String): List<RecordSummary> =
+        withContext(Dispatchers.Main) {
+            parseRecordList(callJs("searchRecords", jsonObject("query" to query)))
+        }
+
+    suspend fun listRecords(date: String?, limit: Int?): List<RecordSummary> =
+        withContext(Dispatchers.Main) {
+            parseRecordList(callJs("listRecords", jsonObject("date" to date, "limit" to limit)))
+        }
+
+    suspend fun deleteRecord(query: String): RecordResult =
+        withContext(Dispatchers.Main) {
+            callJs("deleteRecord", jsonObject("query" to query)).toRecordResult()
+        }
+
+    // ── 课程表 ─────────────────────────────────────────────────
+
+    suspend fun getTodayCourses(): List<CourseSummary> =
+        withContext(Dispatchers.Main) {
+            parseCourseList(callJs("getTodayCourses", jsonObject()))
+        }
+
+    suspend fun getWeekTimetable(week: Int?): List<CourseSummary> =
+        withContext(Dispatchers.Main) {
+            parseCourseList(callJs("getWeekTimetable", jsonObject("week" to week)))
+        }
+
+    suspend fun listCourses(query: String?): List<CourseSummary> =
+        withContext(Dispatchers.Main) {
+            parseCourseList(callJs("listCourses", jsonObject("query" to query)))
+        }
+
+    suspend fun createCourse(
+        title: String,
+        weekday: Int?,
+        period: Int?,
+        endPeriod: Int?,
+        teacher: String?,
+        location: String?,
+        weeks: String?
+    ): CourseResult = withContext(Dispatchers.Main) {
+        callJs("createCourse", jsonObject(
+            "title" to title, "weekday" to weekday, "period" to period,
+            "endPeriod" to endPeriod, "teacher" to teacher,
+            "location" to location, "weeks" to weeks
+        )).toCourseResult()
+    }
+
+    suspend fun deleteCourse(query: String): CourseResult =
+        withContext(Dispatchers.Main) {
+            callJs("deleteCourse", jsonObject("query" to query)).toCourseResult()
+        }
 
     // ── 内部通信 ───────────────────────────────────────────────
 
@@ -162,9 +272,84 @@ internal object TaskBridge {
                     title = obj.optString("title", ""),
                     date = obj.optString("date", ""),
                     time = obj.optString("time", null),
+                    note = obj.optString("note", ""),
                     category = obj.optString("category", "生活"),
                     priority = obj.optString("priority", "medium"),
                     done = obj.optBoolean("done", false)
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun String.toRecordResult(): RecordResult {
+        return try {
+            val obj = JSONObject(this)
+            RecordResult(
+                success = obj.optBoolean("success", false),
+                message = obj.optString("message", ""),
+                recordId = obj.optString("recordId", null),
+                content = obj.optString("content", null)
+            )
+        } catch (_: Exception) {
+            RecordResult(success = false, message = "解析结果失败")
+        }
+    }
+
+    private fun String.toCourseResult(): CourseResult {
+        return try {
+            val obj = JSONObject(this)
+            CourseResult(
+                success = obj.optBoolean("success", false),
+                message = obj.optString("message", ""),
+                courseId = obj.optString("courseId", null),
+                courseTitle = obj.optString("courseTitle", null)
+            )
+        } catch (_: Exception) {
+            CourseResult(success = false, message = "解析结果失败")
+        }
+    }
+
+    private fun parseRecordList(json: String): List<RecordSummary> {
+        return try {
+            val arr = JSONArray(json)
+            (0 until arr.length()).map { i ->
+                val obj = arr.getJSONObject(i)
+                RecordSummary(
+                    id = obj.optString("id", ""),
+                    content = obj.optString("content", ""),
+                    createdAt = obj.optString("createdAt", ""),
+                    source = obj.optString("source", "manual")
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun parseCourseList(json: String): List<CourseSummary> {
+        return try {
+            val arr = JSONArray(json)
+            (0 until arr.length()).map { i ->
+                val obj = arr.getJSONObject(i)
+                CourseSummary(
+                    id = obj.optString("id", ""),
+                    title = obj.optString("title", ""),
+                    teacher = obj.optString("teacher", ""),
+                    location = obj.optString("location", ""),
+                    locationLabel = obj.optString("locationLabel", "未标注"),
+                    weekday = obj.optInt("weekday", 0),
+                    weekdayLabel = obj.optString("weekdayLabel", "未标注"),
+                    period = obj.optInt("period", 0),
+                    endPeriod = obj.optInt("endPeriod", 0),
+                    periodLabel = obj.optString("periodLabel", ""),
+                    daypartLabel = obj.optString("daypartLabel", ""),
+                    weeks = obj.optString("weeks", ""),
+                    startTime = obj.optString("startTime", ""),
+                    endTime = obj.optString("endTime", ""),
+                    timeLabel = obj.optString("timeLabel", ""),
+                    scheduleLabel = obj.optString("scheduleLabel", "")
                 )
             }
         } catch (_: Exception) {
@@ -183,6 +368,7 @@ internal object TaskBridge {
                     title = t.optString("title", ""),
                     date = t.optString("date", ""),
                     time = t.optString("time", null),
+                    note = t.optString("note", ""),
                     category = t.optString("category", "生活"),
                     priority = t.optString("priority", "medium"),
                     done = t.optBoolean("done", false)

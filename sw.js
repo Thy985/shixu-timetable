@@ -1,5 +1,5 @@
-const CACHE = 'shixu-pwa-v18';
-const CORE = ['./', './index.html', './styles.css', './schedule.css', './agent.css?v=1.6.1-r1', './records.js?v=1', './app.js?v=1.6.1-r1', './agent.js?v=1.6.3-r1', './manifest.json', './icon.svg'];
+const CACHE = 'shixu-pwa-v28';
+const CORE = ['./', './index.html', './styles.css', './schedule.css', './records.js?v=1', './courses.js?v=4', './course-import.js?v=3', './timetable-render.js?v=3', './widget-snapshot.js?v=1', './app.js?v=2.7', './manifest.json', './icon.svg'];
 self.addEventListener('install', event => {
   // 不自动 skipWaiting：新版本先停在 waiting，由页面提示用户点击后再接管，旧缓存也不会被立刻清掉。
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(CORE)));

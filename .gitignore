@@ -25,3 +25,17 @@ android/local.properties
 # Local screenshots and shared HTML packages
 .screenshots/
 .trae-html-share-packages/
+
+# Agent workflow state (/onboard 产物：DISCOVERY/FLOW/CONTRACT/STATE + *.json)
+# 每跑一次任务就多一个目录，入库只会污染 git status 与 diff；这是过程记录，不是源码。
+.agent/
+
+# Local data snapshots (may contain personal timetable/user data, 1GB+)
+.backup/
+
+# Generated assets — 由 sync-assets.js / preview/build-preview.cjs 构建期产出，根目录是唯一事实源
+/android/app/src/main/assets/www/
+/preview/timetable-preview.standalone.html
+
+# Standalone AppFunctions probe project (scratch, not part of the app build)
+/af-harness/

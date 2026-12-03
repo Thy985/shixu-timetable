@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  组件元数据（4x2 起步，可纵向拉伸）。
+  updatePeriodMillis 最小 30 分钟：用于跨午夜后翻到新的一天、以及 App 长期未打开时
+  让"打开拾序更新"的文案生效。真正的数据刷新由 Web 层推快照时主动触发，不依赖这个周期。
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_description"
+    android:initialLayout="@layout/widget_shixu"
+    android:minWidth="180dp"
+    android:minHeight="110dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:updatePeriodMillis="1800000" />

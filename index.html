@@ -4,18 +4,16 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#f7f8f4" />
-  <meta name="description" content="拾序，管理每日待办、连续七天日程，并与 Agent 一起规划。" />
+  <meta name="description" content="拾序，管理每日待办、连续七天日程与课程表。" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="schedule.css" />
-  <link rel="stylesheet" href="agent.css?v=1.6.1-r1" />
-  <title>拾序 · 日程、待办与 Agent</title>
+  <title>拾序 · 日程与待办</title>
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
-      <button class="agent-back-button" id="agent-back-btn" type="button" aria-label="返回首页" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7M8 12h12"/></svg><span>首页</span></button>
       <a class="brand" href="#today" aria-label="拾序首页">
         <span class="brand-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 16.5 13.1 22 24 10"/><path d="M16 3.5a12.5 12.5 0 1 0 12.5 12.5"/></svg></span>
         <span><strong>拾序</strong><small>把今天一件件做好</small></span>
@@ -23,15 +21,21 @@
       <nav class="primary-nav desktop-nav" aria-label="主导航">
         <button class="nav-item active" data-view="today"><span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3.5v3M16 3.5v3M3.5 10h17M8 14h3"/></svg></span><span>今天</span><span class="nav-count" id="today-count">0</span></button>
         <button class="nav-item" data-view="schedule"><span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3.5v3M16 3.5v3M3.5 10h17M8 14h2M14 14h2M8 17h2"/></svg></span><span>日程</span><span class="nav-count" id="schedule-count">0</span></button>
+        <button class="nav-item" data-view="courses"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 5.5h16v11H4z"/><path d="M4 8.5h16M9 8.5v8M15 8.5v8"/></svg></span><span>课表</span><span class="nav-count" id="courses-count">0</span></button>
         <button class="nav-item" data-view="records"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M5.5 4.5h10.5a3 3 0 0 1 3 3v12H8.5a3 3 0 0 1-3-3V4.5Z"/><path d="M8 9h7M8 13h7M8 17h4"/></svg></span><span>记录</span><span class="nav-count" id="records-count">0</span></button>
       </nav>
       <div class="top-actions">
         <button class="icon-button" id="search-toggle" aria-label="搜索任务" title="搜索任务"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg></button>
         <button class="icon-button" id="import-btn" aria-label="导入清单或课程表" title="导入清单或课程表"><svg viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M4.5 14v5h15v-5"/></svg></button>
         <button class="icon-button" id="export-btn" aria-label="导出清单" title="导出清单"><svg viewBox="0 0 24 24"><path d="M12 3v12M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15"/></svg></button>
-        <button class="icon-button agent-open-button" id="agent-open-btn" aria-label="打开 Agent" title="打开 Agent"><svg viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 0 0-7.3 12.9L4 20l3.8-.9A8.5 8.5 0 1 0 12 3.5Z"/><path d="M8.5 12h.1M12 12h.1M15.5 12h.1"/></svg></button>
-        <button class="icon-button agent-settings-trigger" id="agent-settings-btn" aria-label="Agent 设置" title="Agent 设置" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.2.9-1.2 2.1-1.4-.5a7.6 7.6 0 0 1-1.7 1l-.2 1.5h-2.4l-.2-1.5a7.6 7.6 0 0 1-1.7-1l-1.4.5-1.2-2.1 1.2-.9a7.7 7.7 0 0 1 0-2l-1.2-.9 1.2-2.1 1.4.5a7.6 7.6 0 0 1 1.7-1l.2-1.5h2.4l.2 1.5a7.6 7.6 0 0 1 1.7 1l1.4-.5 1.2 2.1-1.2.9a7.7 7.7 0 0 1 0 1Z" transform="translate(-1 -1) scale(1.08)"/></svg></button>
+        <button class="icon-button more-button" id="more-btn" aria-label="更多操作" title="更多操作" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></svg></button>
         <input id="import-file" type="file" accept=".json,application/json" hidden />
+      </div>
+      <div class="more-menu" id="more-menu" hidden role="menu" aria-label="更多操作">
+        <button type="button" role="menuitem" data-more-action="import">导入清单 JSON</button>
+        <button type="button" role="menuitem" data-more-action="export">导出清单 JSON</button>
+        <button type="button" role="menuitem" data-more-action="course-export">导出课表 .ics</button>
+        <button type="button" role="menuitem" data-more-action="search">搜索任务</button>
       </div>
     </header>
 
@@ -65,6 +69,27 @@
           <div id="task-list" class="task-list" aria-live="polite"></div>
         </section>
       </div>
+      <section class="courses-page" id="courses-page" hidden aria-label="课表">
+        <div class="records-head">
+          <h1 class="courses-title">课表</h1>
+          <button type="button" class="courses-entry" id="courses-import-btn"><span>从教务系统导入课表</span><span aria-hidden="true">›</span></button>
+        </div>
+        <div class="courses-toolbar">
+          <input id="course-search" type="search" placeholder="搜索课程、教师或地点" aria-label="搜索课程">
+          <div class="course-summary" id="course-summary"></div>
+          <button type="button" class="course-export-btn" id="course-export-btn" title="导出课表为 ICS 日历文件" aria-label="导出课表为 ICS 日历文件">导出</button>
+        </div>
+        <div class="course-week-bar" role="group" aria-label="切换周次">
+          <button type="button" id="course-week-prev" aria-label="上一周">‹</button>
+          <span class="course-week-label" id="course-week-label">第 1 周</span>
+          <button type="button" id="course-week-next" aria-label="下一周">›</button>
+          <button type="button" id="course-week-today" class="course-week-today">本周</button>
+        </div>
+        <p class="course-edit-hint">点按空白格新增课程，点按课程卡片查看详情</p>
+        <div id="course-grid" class="course-grid" aria-live="polite"></div>
+        <div class="course-detail-backdrop" id="course-detail-backdrop" hidden></div>
+        <div class="course-detail" id="course-detail" hidden role="dialog" aria-modal="true" aria-label="课程详情"></div>
+      </section>
       <section class="records-page" id="records-page" hidden aria-label="记录">
         <div class="records-head">
           <div class="welcome-line"><span class="eyebrow" id="records-date-label">记录</span></div>
@@ -86,16 +111,6 @@
         </div>
         <div id="record-list" class="record-list" aria-live="polite"></div>
       </section>
-      <section class="agent-page" id="agent-page" hidden aria-label="Agent 助手">
-        <div class="chat-panel">
-          <div class="chat-topline"><span id="agent-model-status">本地助理 · 数据仅保存在此设备</span><button type="button" id="agent-clear-chat" class="chat-clear">清空对话</button></div>
-          <div class="chat-messages" id="chat-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
-          <div class="quick-prompts" id="quick-prompts"><button type="button">今天还有哪些安排？</button><button type="button">帮我看看本周完成情况</button><button type="button">给我一个今天的安排建议</button><button type="button">我能让你做什么？</button></div>
-          <div class="chat-tool-hint" aria-label="Agent 可执行的任务工具"><strong>任务工具</strong><span>新增</span><span>完成 / 恢复</span><span>改期</span><span>删除</span><small>直接更新本机清单</small></div>
-          <form class="chat-composer" id="chat-form"><textarea id="chat-input" rows="1" maxlength="1200" placeholder="试试：记下明天开会、完成任务名、改期或删除任务名…" aria-label="发送消息给 Agent" required></textarea><button type="submit" id="chat-send" aria-label="发送">发送 <span>↑</span></button></form>
-          <p class="chat-privacy" id="chat-privacy">离线模式：对话和任务都只保存在本机。</p>
-        </div>
-      </section>
       <footer class="desktop-footer">一件一件来 · 你的清单只保存在这台设备上</footer>
     </main>
   </div>
@@ -103,6 +118,7 @@
   <nav class="mobile-nav" aria-label="底部导航">
     <button class="mobile-nav-item active" data-view="today"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3.5v3M16 3.5v3M3.5 10h17M8 14h3"/></svg><span>今天</span></button>
     <button class="mobile-nav-item" data-view="schedule"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3.5v3M16 3.5v3M3.5 10h17M8 14h2M14 14h2M8 17h2"/></svg><span>日程</span></button>
+    <button class="mobile-nav-item" data-view="courses"><svg viewBox="0 0 24 24"><path d="M4 5.5h16v11H4z"/><path d="M4 8.5h16M9 8.5v8M15 8.5v8"/></svg><span>课表</span></button>
     <button class="mobile-nav-item" data-view="records"><svg viewBox="0 0 24 24"><path d="M5.5 4.5h10.5a3 3 0 0 1 3 3v12H8.5a3 3 0 0 1-3-3V4.5Z"/><path d="M8 9h7M8 13h7M8 17h4"/></svg><span>记录</span></button>
     <button class="mobile-add" id="mobile-add" aria-label="新建任务">＋</button>
   </nav>
@@ -120,15 +136,24 @@
     </section>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <div class="agent-settings-backdrop" id="agent-settings-backdrop" hidden>
-    <section class="agent-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="agent-settings-title">
-      <div class="agent-settings-head"><div><span class="modal-kicker">只对拾序 Agent 生效</span><h2 id="agent-settings-title">Agent 设置</h2></div><button type="button" id="agent-settings-close" aria-label="关闭设置">×</button></div>
-      <div class="settings-tabs" role="tablist"><button type="button" class="settings-tab active" data-settings-tab="model">模型</button><button type="button" class="settings-tab" data-settings-tab="memory">记忆与画像</button><button type="button" class="settings-tab" data-settings-tab="review">综合评价</button></div>
-      <div class="settings-content" id="settings-content"></div>
+  <div class="modal-backdrop" id="course-modal-backdrop" hidden>
+    <section class="task-modal course-modal" role="dialog" aria-modal="true" aria-labelledby="course-modal-title">
+      <div class="modal-handle"></div><div class="modal-header"><div><span class="modal-kicker" id="course-modal-kicker">给这一格填一门课</span><h2 id="course-modal-title">新增课程</h2></div><button class="modal-close" id="course-modal-close" aria-label="关闭">×</button></div>
+      <form id="course-form">
+        <label class="field-label" for="course-title">课程名称</label><input class="title-input" id="course-title" name="title" placeholder="比如：高等数学" maxlength="120" required autocomplete="off" />
+        <div class="field-grid"><div><label class="field-label" for="course-teacher">教师 <span>可选</span></label><input id="course-teacher" name="teacher" maxlength="60" autocomplete="off" /></div><div><label class="field-label" for="course-location">地点 <span>可选</span></label><input id="course-location" name="location" maxlength="60" autocomplete="off" /></div></div>
+        <div class="field-grid"><div><label class="field-label" for="course-weekday">星期</label><select id="course-weekday" name="weekday"><option value="1">周一</option><option value="2">周二</option><option value="3">周三</option><option value="4">周四</option><option value="5">周五</option><option value="6">周六</option><option value="7">周日</option><option value="0">未标注</option></select></div><div><label class="field-label" for="course-weeks">周次 <span>可选</span></label><input id="course-weeks" name="weeks" placeholder="如 1-16周 / 单周" maxlength="30" autocomplete="off" /></div></div>
+        <div class="field-grid"><div><label class="field-label" for="course-period">开始节次</label><select id="course-period" name="period"></select></div><div><label class="field-label" for="course-end-period">结束节次</label><select id="course-end-period" name="endPeriod"></select></div></div>
+        <div class="field-grid"><div><label class="field-label" for="course-start-time">开始时间 <span>可选</span></label><input id="course-start-time" name="startTime" type="time" /></div><div><label class="field-label" for="course-end-time">结束时间 <span>可选</span></label><input id="course-end-time" name="endTime" type="time" /></div></div>
+        <div class="modal-actions"><button class="cancel-button" type="button" id="course-cancel">取消</button><button class="save-button" type="submit"><span id="course-save-label">新增课程</span><span>→</span></button></div>
+      </form>
     </section>
   </div>
   <script src="records.js?v=1" defer></script>
-  <script src="app.js?v=1.6.1-r1" defer></script>
-  <script src="agent.js?v=1.6.3-r1" defer></script>
+  <script src="courses.js?v=4" defer></script>
+  <script src="course-import.js?v=3" defer></script>
+  <script src="timetable-render.js?v=3" defer></script>
+  <script src="widget-snapshot.js?v=1" defer></script>
+  <script src="app.js?v=2.7" defer></script>
 </body>
 </html>

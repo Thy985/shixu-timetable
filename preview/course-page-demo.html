@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>课表页 · 交互 Demo</title>
+  <link rel="stylesheet" href="../styles.css" />
+  <style>
+    /* Demo 覆盖：隐藏 App 外壳，只呈现课表页 */
+    .app-shell > :not(.main-content) { display: none !important; }
+    .main-content { width: min(100% - 48px, 760px); padding: 24px 0 40px; min-height: 0; }
+    .courses-page { display: block !important; }
+    .today-page, .schedule-page, .records-page { display: none !important; }
+    .courses-entry { display: none; } /* 导入入口在真机由 Android 触发，demo 隐藏 */
+    body { background: var(--bg); }
+
+    /* Demo 控制条：弱化融入页面，不抢戏 */
+    .demo-bar { display: flex; align-items: center; gap: 6px; margin: 0 0 12px; padding: 0 2px; font-size: 11px; flex-wrap: wrap; }
+    .demo-bar strong { color: #334138; font-size: 11px; margin-right: 2px; }
+    .demo-bar button { padding: 5px 11px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: #5c6b60; font-size: 11px; cursor: pointer; transition: all .15s; }
+    .demo-bar button:hover { border-color: #cddcc9; }
+    .demo-bar button.active { background: var(--green); border-color: var(--green); color: #fff; font-weight: 600; }
+    .demo-bar .spacer { flex: 1; }
+    .demo-bar .hint { color: #a8b1a4; font-size: 10px; }
+
+    /* 网格容器：白色卡片浮在底色上 */
+    .course-grid { background: var(--paper); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px 18px; box-shadow: var(--shadow); }
+
+    /* 星期头：今日列整列高亮（绿色系视觉锚点） */
+    .course-schedule-head { margin-bottom: 4px; }
+    .course-day-head { position: relative; padding: 6px 0 8px; font-size: 12px; color: var(--muted); border-bottom: 2px solid var(--line); transition: color .15s; }
+    .course-day-head.is-today { color: var(--green-dark); font-weight: 700; border-bottom-color: var(--green); }
+    .course-day-head.is-today::after { content: ''; position: absolute; left: 0; right: 0; bottom: -2px; height: 2px; background: var(--green); border-radius: 2px; }
+
+    /* 节次列：时间标签强化 */
+    .course-period-label { font-size: 11px; font-weight: 600; color: #7d8a80; }
+    .course-period-label small { display: block; font-size: 9px; color: #aab4a8; font-weight: 400; line-height: 1.5; margin-top: 1px; }
+
+    /* 课程卡片：左侧色条加粗 + 层次分明 */
+    .course-chip { padding: 8px 10px; border-left-width: 4px; border-radius: 10px; transition: transform .12s, box-shadow .12s; }
+    .course-chip:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(43, 65, 47, .08); }
+    .course-chip-title { font-size: 12px; font-weight: 650; color: #2b352c; line-height: 1.35; }
+    .course-chip-teacher { font-size: 10px; color: #6f7c72; margin-top: 3px; padding-left: 8px; border-left: 1px solid rgba(255,255,255,.5); }
+    .course-chip-meta { font-size: 9.5px; color: #8b978c; margin-top: 2px; padding-left: 8px; border-left: 1px solid rgba(255,255,255,.5); }
+    .course-chip-delete { opacity: .55; }
+
+    /* 冲突组 */
+    .course-chip.is-conflict { border-left-style: double; border-left-width: 6px; }
+    .course-chip.is-conflict .course-chip-title { color: #8a5a1e; }
+
+    /* 详情视图 */
+    .course-detail-backdrop { position: fixed; inset: 0; background: rgba(20, 26, 22, .4); z-index: 40; }
+    .course-detail { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 41; width: min(340px, calc(100vw - 32px)); background: #fff; border-radius: 18px; padding: 18px 20px; box-shadow: 0 16px 48px rgba(20, 26, 22, .22); }
+    .course-detail-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; color: #334138; font-size: 14px; }
+    .course-detail-close { width: 28px; height: 28px; border: 0; border-radius: 50%; background: #f3f6f1; color: #5c6b60; font-size: 15px; line-height: 1; cursor: pointer; }
+    .course-detail-rows { display: grid; gap: 10px; margin: 0 0 16px; }
+    .course-detail-rows div { display: flex; justify-content: space-between; gap: 12px; }
+    .course-detail-rows dt { color: #98a49a; font-size: 11px; white-space: nowrap; }
+    .course-detail-rows dd { margin: 0; color: #334138; font-size: 12px; font-weight: 600; text-align: right; word-break: break-word; }
+    .course-detail-delete { width: 100%; padding: 10px; border: 0; border-radius: 10px; background: #fdecea; color: #c1544b; font-family: inherit; font-size: 12px; cursor: pointer; }
+
+    /* 冲突组展开列表 */
+    .conflict-list { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: #fdf8ee; border: 1px solid #f0e3c8; }
+    .conflict-list-item { padding: 7px 0; font-size: 11.5px; color: #5c4a2b; border-bottom: 1px dashed #eadfc4; }
+    .conflict-list-item:last-child { border-bottom: 0; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <main class="main-content" id="today">
+      <section class="courses-page" id="courses-page" aria-label="课表">
+        <div class="records-head">
+          <div class="welcome-line"><span class="eyebrow" id="courses-date-label">课表</span></div>
+          <h1 class="courses-title">课表</h1>
+          <p class="page-subtitle">从教务系统导入的课程，按星期排好。</p>
+        </div>
+
+        <!-- Demo 控制条：切换学期/周/单双周场景 -->
+        <div class="demo-bar">
+          <strong>Demo</strong>
+          <button id="demo-week-1" class="active">第 3 周</button>
+          <button id="demo-week-4">第 4 周（双周）</button>
+          <button id="demo-week-9">第 9 周</button>
+          <span class="spacer"></span>
+          <span class="hint">点课程看详情 · ⚠ 组可展开 · 导出生成 .ics</span>
+        </div>
+
+        <div class="courses-toolbar">
+          <input id="course-search" type="search" placeholder="搜索课程、教师或地点" aria-label="搜索课程">
+          <div class="course-summary" id="course-summary"></div>
+          <button type="button" class="course-export-btn" id="course-export-btn">导出日历</button>
+        </div>
+        <div class="course-week-bar" role="group" aria-label="切换周次">
+          <button type="button" id="course-week-prev" aria-label="上一周">‹</button>
+          <span class="course-week-label" id="course-week-label">第 1 周</span>
+          <button type="button" id="course-week-next" aria-label="下一周">›</button>
+          <button type="button" id="course-week-today" class="course-week-today">本周</button>
+        </div>
+        <div id="course-grid" class="course-grid" aria-live="polite"></div>
+        <div class="course-detail-backdrop" id="course-detail-backdrop" hidden></div>
+        <div class="course-detail" id="course-detail" hidden role="dialog" aria-modal="true" aria-label="课程详情"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../courses.js"></script>
+  <script src="../course-import.js"></script>
+  <script src="../timetable-render.js"></script>
+  <script>
+    // —— 示例数据：一学期真实课表（含单双周、冲突组、时间段）——
+    const TERM_START = '2026-09-07'; // 第 1 周周一
+    const TERM_WEEKS = 20;
+    const seedCourses = [
+      // 周一
+      {title:'高等数学', teacher:'张明', location:'教1-201', weekday:1, startTime:'08:00', endTime:'09:40', weeks:'1-16周', period:1, endPeriod:2},
+      {title:'大学英语', teacher:'李华', location:'教2-105', weekday:1, startTime:'10:00', endTime:'11:40', weeks:'1-16周', period:3, endPeriod:4},
+      {title:'数据结构', teacher:'于承敏', location:'西10-C125', weekday:1, startTime:'14:00', endTime:'15:40', weeks:'1-16周(单)', period:5, endPeriod:6},
+      {title:'操作系统', teacher:'王强', location:'教3-301', weekday:1, startTime:'14:00', endTime:'15:40', weeks:'1-16周(双)', period:5, endPeriod:6},
+      // 周二
+      {title:'计算机网络', teacher:'赵敏', location:'西10-C201', weekday:2, startTime:'08:00', endTime:'09:40', weeks:'1-16周', period:1, endPeriod:2},
+      {title:'软件工程', teacher:'陈伟', location:'教4-102', weekday:2, startTime:'10:00', endTime:'11:40', weeks:'3-14周', period:3, endPeriod:4},
+      // 周三
+      {title:'数据库原理', teacher:'刘洋', location:'教1-305', weekday:3, startTime:'08:00', endTime:'09:40', weeks:'1-16周', period:1, endPeriod:2},
+      {title:'线性代数', teacher:'孙丽', location:'教2-201', weekday:3, startTime:'10:00', endTime:'11:40', weeks:'1-16周', period:3, endPeriod:4},
+      {title:'马克思主义', teacher:'周涛', location:'教5-101', weekday:3, startTime:'14:00', endTime:'15:40', weeks:'1-16周', period:5, endPeriod:6},
+      // 周四
+      {title:'编译原理', teacher:'吴刚', location:'西10-C301', weekday:4, startTime:'08:00', endTime:'09:40', weeks:'1-16周', period:1, endPeriod:2},
+      {title:'人工智能导论', teacher:'郑爽', location:'教6-201', weekday:4, startTime:'10:00', endTime:'11:40', weeks:'5-16周', period:3, endPeriod:4},
+      // 周五
+      {title:'体育', teacher:'马教练', location:'体育馆', weekday:5, startTime:'08:00', endTime:'09:40', weeks:'1-16周', period:1, endPeriod:2},
+      {title:'Java 程序设计', teacher:'黄磊', location:'教3-201', weekday:5, startTime:'10:00', endTime:'11:40', weeks:'1-16周', period:3, endPeriod:4},
+      {title:'离散数学', teacher:'林峰', location:'教1-105', weekday:5, startTime:'14:00', endTime:'15:40', weeks:'1-16周', period:5, endPeriod:6},
+      // 周六
+      {title:'自习', teacher:'', location:'图书馆', weekday:6, startTime:'09:00', endTime:'11:00', weeks:'全周', period:2, endPeriod:3},
+    ].map((c, i) => ({...c, id: `seed-${i}`, importedAt: Date.now(), updatedAt: Date.now(), reminderDismissed: false}));
+
+    let courses = window.ShixuCourses.normalizeCourses(seedCourses);
+    let courseWeek = 3;
+    const $ = selector => document.querySelector(selector);
+    const pad = n => String(n).padStart(2, '0');
+    const toISO = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const addDays = (iso, count) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + count); return toISO(d); };
+    const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+
+    // 节次→时间映射（从数据推导）
+    function periodTimesFn() {
+      const map = {};
+      for (const c of courses) {
+        if (c.period > 0 && c.startTime) {
+          if (!map[c.period] || c.startTime < map[c.period].start) {
+            map[c.period] = {start: c.startTime, end: c.endTime || ''};
+          }
+        }
+      }
+      return period => {
+        const t = map[period];
+        if (!t) return '';
+        return t.end ? `${t.start}-${t.end}` : t.start;
+      };
+    }
+
+    function render() {
+      // 今日高亮：demo 假定今天 = 第 3 周周三（TERM_START + 16 天）
+      const todayISO = addDays(TERM_START, (courseWeek - 1) * 7 + 2);
+      const result = window.ShixuTimetable.renderTimetableGrid(courses, courseWeek, {
+        searchCourses: list => list,
+        isInWeek: (c, w) => window.ShixuCourses.isInWeek(c, w),
+        todayISO,
+        periodTimes: periodTimesFn()
+      });
+      // 冲突组展开列表（渲染后追加在网格下方）
+      const expanded = window.__conflictExpanded || null;
+      let html = result.html;
+      if (expanded) {
+        const group = courses.filter(c => c.id === expanded || expanded.includes(c.id));
+        if (group.length > 1) {
+          html += `<div class="conflict-list"><div style="font-size:11px;font-weight:600;color:#8a6d3b;margin-bottom:6px;">⚠ ${group.length} 门重叠课程</div>` +
+            group.map(c => `<div class="conflict-list-item"><strong>${c.title}</strong> · ${c.period}-${c.endPeriod || c.period}节 · ${c.teacher || '老师待定'} · ${c.location || ''}</div>`).join('') +
+            `</div>`;
+        }
+      }
+      $('#course-grid').innerHTML = html;
+      $('#course-summary').textContent = `本周 ${result.weeklyCount} 门 · 共 ${courses.length} 门课程`;
+      // 周标签带日期范围
+      const start = addDays(TERM_START, (courseWeek - 1) * 7);
+      const end = addDays(start, 6);
+      const fmt = iso => iso.slice(5).replace('-', '/');
+      $('#course-week-label').innerHTML = `第 ${courseWeek} 周<small>${fmt(start)}~${fmt(end)}</small>`;
+      // demo 控制条高亮
+      $('#demo-week-1').classList.toggle('active', courseWeek === 3);
+      $('#demo-week-4').classList.toggle('active', courseWeek === 4);
+      $('#demo-week-9').classList.toggle('active', courseWeek === 9);
+    }
+
+    // 周切换
+    $('#course-week-prev').addEventListener('click', () => { courseWeek = Math.max(1, courseWeek - 1); render(); });
+    $('#course-week-next').addEventListener('click', () => { courseWeek = Math.min(TERM_WEEKS, courseWeek + 1); render(); });
+    $('#course-week-today').addEventListener('click', () => { courseWeek = 3; render(); });
+    $('#demo-week-1').addEventListener('click', () => { courseWeek = 3; render(); });
+    $('#demo-week-4').addEventListener('click', () => { courseWeek = 4; render(); });
+    $('#demo-week-9').addEventListener('click', () => { courseWeek = 9; render(); });
+
+    // 搜索
+    let searchKeyword = '';
+    $('#course-search').addEventListener('input', event => {
+      searchKeyword = event.target.value;
+      render();
+    });
+
+    // ICS 导出
+    $('#course-export-btn').addEventListener('click', () => {
+      const ics = window.ShixuCourseImport.coursesToIcs(courses, {termStartISO: TERM_START, totalWeeks: TERM_WEEKS});
+      const blob = new Blob([ics], {type: 'text/calendar'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `课表_${TERM_START}.ics`; a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // 课程详情
+    function openCourseDetail(course) {
+      const detail = $('#course-detail');
+      const rows = [
+        ['课程', course.title],
+        ['教师', course.teacher || '待定'],
+        ['地点', course.location || '待定'],
+        ['星期', course.weekday >= 1 && course.weekday <= 7 ? weekdays[course.weekday] : '未标注'],
+        ['时间', course.startTime ? `${course.startTime}${course.endTime ? '-' + course.endTime : ''}` : '未标注'],
+        ['节次', course.period > 0 ? `${course.period}-${course.endPeriod || course.period} 节` : '未标注'],
+        ['周次', course.weeks || '全周']
+      ];
+      detail.innerHTML = `
+        <div class="course-detail-head">
+          <strong>课程详情</strong>
+          <button type="button" class="course-detail-close" aria-label="关闭">×</button>
+        </div>
+        <dl class="course-detail-rows">${rows.map(([k, v]) =>
+          `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+        <button type="button" class="course-detail-delete">删除课程</button>`;
+      detail.hidden = false;
+      $('#course-detail-backdrop').hidden = false;
+    }
+    function closeCourseDetail() {
+      $('#course-detail').hidden = true;
+      $('#course-detail-backdrop').hidden = true;
+    }
+
+    $('#course-grid').addEventListener('click', event => {
+      const chip = event.target.closest('.course-chip');
+      if (!chip) return;
+      const id = chip.dataset.courseId;
+      // 冲突组：点按展开/收起组内列表
+      const groupIds = String(chip.dataset.courseGroup || '').split(',').filter(Boolean);
+      if (groupIds.length > 1) {
+        window.__conflictExpanded = window.__conflictExpanded === id ? null : id;
+        render();
+        return;
+      }
+      const course = courses.find(c => c.id === id);
+      if (course) openCourseDetail(course);
+    });
+    $('#course-detail').addEventListener('click', event => {
+      if (event.target.closest('.course-detail-close')) closeCourseDetail();
+    });
+    $('#course-detail-backdrop').addEventListener('click', closeCourseDetail);
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !$('#course-detail').hidden) closeCourseDetail();
+    });
+
+    render();
+  </script>
+</body>
+</html>

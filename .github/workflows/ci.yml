@@ -1,0 +1,51 @@
+name: CI
+
+# 只在 main 和 PR 上跑。仓库没有依赖需要安装，整个流程只有几秒，
+# 没必要为 feature 分支的每次推送都跑一遍——开 PR 时自然会触发。
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 20 是 engines 下界之后第一个仍在维护的版本，24 是当前 LTS。
+        # 跑两版是因为 `node --test` 的 glob 行为在版本间不一致：
+        # 单版本 CI 抓不到「本地能过、换版本就挂」这类差异。
+        node: [20, 24]
+    steps:
+      # 钉到具体小版本而不是 @v7 浮动 tag：major tag 会被上游随时改写，
+      # 构建结果就不再可复现。
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+
+      # 测试 + 资源清单完整性。全新检出时 assets/www 不存在，
+      # sync-assets --check 会跳过比对（构建时才生成），所以这里实际跑的是测试。
+      - name: Tests and asset manifest
+        run: npm run check
+
+      # 生成物必须保持不入库。--check 只比对内容，管不了「有人把它提交进来」；
+      # 这里直接断言生成路径下没有任何被跟踪的文件。
+      - name: Generated assets are not tracked
+        run: |
+          tracked=$(git ls-files -- android/app/src/main/assets/www preview/timetable-preview.standalone.html)
+          if [ -n "$tracked" ]; then
+            echo "以下生成物被提交进了仓库，应当 gitignore："
+            echo "$tracked"
+            exit 1
+          fi
+
+      # 预览构建：验证 build-preview.cjs 的硬失败断言。
+      # 源页面改了插入点却没同步改构建脚本时，这里会直接报错。
+      - name: Preview build
+        run: npm run preview
