@@ -1,0 +1,17 @@
+#!/bin/sh
+# 提交前检查：单元测试 + 生成资源一致性。
+#
+# 为什么在这里而不是 CI：仓库目前没有 CI，而这两类错误（测试回归、assets/www 漂移）
+# 一旦进主分支就很难被发现——生成物不入库后尤其如此。
+#
+# 跳过：git commit --no-verify（确认本次改动确实与测试无关时）
+
+set -e
+
+echo "→ 运行测试..."
+node --test "tests/*.test.js"
+
+echo "→ 检查 Android 内嵌资源..."
+node sync-assets.js --check
+
+echo "✓ 提交前检查通过"
