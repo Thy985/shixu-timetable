@@ -5,7 +5,7 @@
   "description": "拾序 —— 中文、手机优先的日程与待办应用",
   "scripts": {
     "setup": "node scripts/setup-hooks.js",
-    "test": "node --test \"tests/*.test.js\"",
+    "test": "node --test",
     "check": "node sync-assets.js --check && npm test",
     "sync": "node sync-assets.js",
     "preview": "node preview/build-preview.cjs"

@@ -47,13 +47,15 @@ npm run setup
 ## 测试
 
 ```bash
-npm test          # node --test "tests/*.test.js"
+npm test          # node --test
 npm run check     # 资源一致性 + 测试
 ```
 
 需要 Node 18+，无其他依赖。`tests/fixtures/` 存放教务系统页面的真实快照，`course-import.js` 的解析逻辑针对它做回归。
 
-提交前钩子（`.githooks/pre-commit`）会自动跑 `npm test` 和资源一致性检查。确认改动与测试无关时可 `git commit --no-verify` 跳过。
+测试命令是裸 `node --test`，不写 glob：`node --test "tests/*.test.js"` 在 Node 18/20 上不会展开通配符，会直接报 `Could not find`，而 `node --test tests/` 在 22/24 上又找不到模块。裸命令是四个版本上唯一一致可用的写法。
+
+提交前钩子（`.githooks/pre-commit`）会自动跑 `npm run check`。确认改动与测试无关时可 `git commit --no-verify` 跳过。
 
 ## 预览页
 
@@ -67,7 +69,7 @@ node preview/build-preview.cjs
 
 - **课表解析依赖教务系统页面结构**。页面改版会导致提取失败，解析逻辑集中在 `course-import.js`，改版后更新 `tests/fixtures/` 再跑测试。
 - **课表导入是合并语义**。按「课程名 + 教师 + 地点」去重后并入现有课程，不会删除新课表里没有的旧课程；换学期需先在课表页删除旧课程。重新导入会清空「手动删除的课程任务」记录。
-- **没有 CI**。测试和资源一致性检查由提交前钩子兜底，但钩子可以被 `--no-verify` 跳过，也不能保护直接推到远端的分支。
+- **CI 不覆盖 Android 构建**。`.github/workflows/ci.yml` 只在 Node 20 / 24 上跑测试、资源清单检查和预览构建，编译 APK 需要 Android SDK，耗时也长，留给本地和发版时做。
 - **桌面组件依赖 Web 层推送的快照**。超过 7 天没打开应用，组件会提示更新而不是显示陈旧数据。
 
 ## 提交

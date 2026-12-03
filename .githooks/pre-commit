@@ -1,17 +1,14 @@
 #!/bin/sh
 # 提交前检查：单元测试 + 生成资源一致性。
 #
-# 为什么在这里而不是 CI：仓库目前没有 CI，而这两类错误（测试回归、assets/www 漂移）
-# 一旦进主分支就很难被发现——生成物不入库后尤其如此。
+# 为什么还要本地钩子：CI 只在 main 和 PR 上跑，feature 分支的日常提交等不到
+# 那一轮；而且 CI 变红时改动已经推出去了，本地先拦住成本更低。
 #
 # 跳过：git commit --no-verify（确认本次改动确实与测试无关时）
 
 set -e
 
-echo "→ 运行测试..."
-node --test "tests/*.test.js"
-
-echo "→ 检查 Android 内嵌资源..."
-node sync-assets.js --check
+echo "→ 运行测试与资源一致性检查..."
+npm run check
 
 echo "✓ 提交前检查通过"
