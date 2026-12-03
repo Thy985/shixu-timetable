@@ -213,7 +213,6 @@ textarea { min-height: 60px; resize: vertical; line-height: 1.6; }
   .sort-button span { display: none; }
   .filter-chips { gap: 2px; }
   .chip { padding: 7px 6px; }
-  .week-planner { padding-left: 8px; padding-right: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
