@@ -1,7 +1,7 @@
 {
   "name": "拾序 · 日程与待办",
   "short_name": "拾序",
-  "description": "管理每日待办与连续七天日程，并与 Agent 一起规划。",
+  "description": "拾序，管理每日待办、连续七天日程与课程表。",
   "lang": "zh-CN",
   "start_url": "./",
   "scope": "./",
